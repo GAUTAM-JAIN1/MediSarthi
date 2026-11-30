@@ -24,7 +24,7 @@
 body {
   background: var(--ms-bg-primary);
   color: var(--ms-text-primary);
-  font-family: "Inter", sans-serif;
+  font-family: "Inter", "Noto Sans Devanagari", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -193,16 +193,63 @@ body {
   text-decoration: none;
 }
 
+/* ── Language toggle pill (EN | हिंदी) ──────────────────────────── */
+.ms-lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: var(--ms-bg-secondary);
+  border: 1px solid rgba(215, 184, 149, 0.7);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.ms-lang-opt {
+  border: none;
+  background: transparent;
+  color: var(--ms-text-secondary);
+  font-family: "Inter", "Noto Sans Devanagari", sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.28rem 0.62rem;
+  border-radius: 999px;
+  cursor: pointer;
+  line-height: 1.2;
+  transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.ms-lang-opt:hover {
+  color: var(--ms-text-primary);
+}
+
+.ms-lang-opt.active {
+  background: var(--ms-white-card);
+  color: var(--ms-btn);
+  box-shadow: 0 1px 4px rgba(111, 71, 45, 0.16);
+}
+
+.ms-lang-toggle--compact .ms-lang-opt {
+  padding: 0.24rem 0.5rem;
+  font-size: 0.74rem;
+}
+
+.ms-nav-mobile-right {
+  display: none;
+  align-items: center;
+  gap: 0.65rem;
+  margin-left: auto;
+}
+
 /* ── Hamburger (mobile) ─────────────────────────────────────────── */
 .ms-nav-hamburger {
-  display: none;
+  display: flex;
   flex-direction: column;
   gap: 4px;
   background: none;
   border: none;
   cursor: pointer;
   padding: 4px;
-  margin-left: auto;
 }
 
 .ms-nav-hamburger span {
@@ -232,14 +279,17 @@ body {
   padding: 0.7rem 1rem;
   border-radius: 8px;
   text-decoration: none;
-  font-family: "Inter", sans-serif;
+  font-family: "Inter", "Noto Sans Devanagari", sans-serif;
   font-size: 0.95rem;
   color: var(--ms-text-primary);
   transition: background 0.15s;
 }
 
-.ms-mobile-link:hover {
+.ms-mobile-link:hover,
+.ms-mobile-link.active {
   background: var(--ms-bg-secondary);
+  color: var(--ms-luxury-brown);
+  font-weight: 600;
 }
 
 .ms-mobile-auth {
@@ -440,14 +490,20 @@ body {
 }
 
 /* ── Responsive ─────────────────────────────────────────────────── */
-@media (max-width: 768px) {
+@media (max-width: 1080px) {
   .ms-nav-links,
   .ms-nav-auth {
     display: none;
   }
 
-  .ms-nav-hamburger {
+  .ms-nav-mobile-right {
     display: flex;
+  }
+}
+
+@media (max-width: 768px) {
+  .ms-nav {
+    padding: 0 1rem;
   }
 
   .ms-page-header {

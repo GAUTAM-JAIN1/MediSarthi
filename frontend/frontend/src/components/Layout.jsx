@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLang } from "../context/LanguageContext";
 import "./Layout.css";
 
 // ── Gold particles ambient background ────────────────────────────────────
@@ -70,33 +71,59 @@ export function LogoMark({ size = 32, accent = false, center = false }) {
   );
 }
 
-// ── Nav links config ───────────────────────────────────────────────────────
-const NAV_LINKS = [
-  { to: "/find-medicine",  label: "Find Medicine" },
-  { to: "/lab-report",     label: "Lab Report" },
-  { to: "/medicine-check", label: "Safety Check" },
-  { to: "/compare",        label: "Compare" },
-  { to: "/appointments",   label: "Appointments" },
-  { to: "/health-info",    label: "Health Info" },
-  { to: "/donor",          label: "Donor" },
-];
+// ── Bilingual segmented toggle ─────────────────────────────────────────────
+export function LanguageToggle({ compact = false }) {
+  const { lang, setLang } = useLang();
+
+  return (
+    <div
+      className={`ms-lang-toggle${compact ? " ms-lang-toggle--compact" : ""}`}
+      role="group"
+      aria-label="Language toggle"
+    >
+      <button
+        type="button"
+        className={`ms-lang-opt${lang === "en" ? " active" : ""}`}
+        onClick={() => setLang("en")}
+        aria-pressed={lang === "en"}
+      >
+        EN
+      </button>
+      <button
+        type="button"
+        className={`ms-lang-opt${lang === "hi" ? " active" : ""}`}
+        onClick={() => setLang("hi")}
+        aria-pressed={lang === "hi"}
+      >
+        हिंदी
+      </button>
+    </div>
+  );
+}
 
 // ── Main Layout ─────────────────────────────────────────────────────────────
 export default function Layout({ children }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const { common } = useLang();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [userName, setUserName] = useState(null);
 
-  useEffect(() => {
-    const name = localStorage.getItem("ms_user_name");
-    setUserName(name);
-  }, [location.pathname]);
+  const storedName = localStorage.getItem("ms_user_name");
+  const storedToken = localStorage.getItem("ms_token");
+  const userName = storedName && storedToken ? storedName : null;
+
+  const navLinks = [
+    { to: "/find-medicine", label: common.nav.findSafety },
+    { to: "/lab-report", label: common.nav.labReport },
+    { to: "/compare", label: common.nav.compare },
+    { to: "/appointments", label: common.nav.appointments },
+    { to: "/health-info", label: common.nav.healthInfo },
+  ];
 
   const handleLogout = () => {
+    localStorage.removeItem("ms_token");
     localStorage.removeItem("ms_user_id");
     localStorage.removeItem("ms_user_name");
-    setUserName(null);
     navigate("/auth");
   };
 
@@ -109,72 +136,95 @@ export default function Layout({ children }) {
       <nav className="ms-nav">
         <Link to="/" className="ms-nav-brand" onClick={() => setMenuOpen(false)}>
           <LogoMark size={28} />
-          <span className="ms-nav-brand-name">MediSarthi</span>
+          <span className="ms-nav-brand-name">{common.brand}</span>
         </Link>
 
-        {/* Desktop links */}
+        {/* Desktop links (5 core destinations, no Donor) */}
         <div className="ms-nav-links">
-          {NAV_LINKS.map(({ to, label }) => (
-            <Link
-              key={to}
-              to={to}
-              className={`ms-nav-link${location.pathname === to ? " active" : ""}`}
-            >
-              {label}
-            </Link>
-          ))}
+          {navLinks.map(({ to, label }) => {
+            const isActive =
+              location.pathname === to ||
+              (to === "/find-medicine" && location.pathname === "/medicine-check");
+            return (
+              <Link
+                key={to}
+                to={to}
+                className={`ms-nav-link${isActive ? " active" : ""}`}
+              >
+                {label}
+              </Link>
+            );
+          })}
         </div>
 
-        {/* Auth area */}
+        {/* Auth & language area */}
         <div className="ms-nav-auth">
+          <LanguageToggle />
           {userName ? (
             <>
               <span className="ms-nav-username">✦ {userName.split(" ")[0]}</span>
-              <button className="ms-nav-logout" onClick={handleLogout}>
-                Logout
+              <button type="button" className="ms-nav-logout" onClick={handleLogout}>
+                {common.auth.logout}
               </button>
             </>
           ) : (
             <Link to="/auth" className="ms-btn-primary ms-nav-login-btn">
-              Login
+              {common.auth.login}
             </Link>
           )}
         </div>
 
-        {/* Mobile hamburger */}
-        <button
-          className="ms-nav-hamburger"
-          onClick={() => setMenuOpen((v) => !v)}
-          aria-label="Toggle menu"
-        >
-          <span /><span /><span />
-        </button>
+        {/* Mobile controls */}
+        <div className="ms-nav-mobile-right">
+          <LanguageToggle compact />
+          <button
+            type="button"
+            className="ms-nav-hamburger"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="Toggle menu"
+            aria-expanded={menuOpen}
+          >
+            <span /><span /><span />
+          </button>
+        </div>
       </nav>
 
       {/* Mobile menu */}
       {menuOpen && (
         <div className="ms-mobile-menu">
-          {NAV_LINKS.map(({ to, label }) => (
-            <Link
-              key={to}
-              to={to}
-              className="ms-mobile-link"
-              onClick={() => setMenuOpen(false)}
-            >
-              {label}
-            </Link>
-          ))}
+          {navLinks.map(({ to, label }) => {
+            const isActive =
+              location.pathname === to ||
+              (to === "/find-medicine" && location.pathname === "/medicine-check");
+            return (
+              <Link
+                key={to}
+                to={to}
+                className={`ms-mobile-link${isActive ? " active" : ""}`}
+                onClick={() => setMenuOpen(false)}
+              >
+                {label}
+              </Link>
+            );
+          })}
           <div className="ms-mobile-auth">
             {userName ? (
               <>
                 <span className="ms-nav-username">✦ {userName.split(" ")[0]}</span>
-                <button className="ms-nav-logout" onClick={() => { handleLogout(); setMenuOpen(false); }}>
-                  Logout
+                <button
+                  type="button"
+                  className="ms-nav-logout"
+                  onClick={() => {
+                    handleLogout();
+                    setMenuOpen(false);
+                  }}
+                >
+                  {common.auth.logout}
                 </button>
               </>
             ) : (
               <Link to="/auth" className="ms-btn-primary" onClick={() => setMenuOpen(false)}>
-                Login
+                {common.auth.login}
               </Link>
             )}
           </div>

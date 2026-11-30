@@ -430,7 +430,7 @@
 
 /* ── Hero: illustration ── */
 .ms-lr-hero-illustration {
-  flex: 0 0 200px;
+  flex: 0 0 220px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -438,9 +438,72 @@
 
 .ms-lr-hero-illustration-svg {
   width: 100%;
-  max-width: 200px;
+  max-width: 220px;
   height: auto;
-  filter: drop-shadow(0 10px 18px rgba(80, 60, 30, 0.10));
+  overflow: visible;
+  filter: drop-shadow(0 14px 24px rgba(111, 71, 45, 0.14));
+}
+
+.ms-lr-orbit-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: msLrOrbit 22s linear infinite;
+}
+@keyframes msLrOrbit {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.ms-lr-float-doc {
+  animation: msLrFloatDoc 5.5s ease-in-out infinite;
+}
+@keyframes msLrFloatDoc {
+  0%, 100% { transform: translateY(0px); }
+  50%      { transform: translateY(-6px); }
+}
+
+.ms-lr-scan-beam {
+  animation: msLrScanBeam 3.2s ease-in-out infinite;
+}
+@keyframes msLrScanBeam {
+  0%   { transform: translateY(0px); opacity: 0.25; }
+  45%  { opacity: 0.9; }
+  50%  { transform: translateY(96px); opacity: 0.9; }
+  95%  { opacity: 0.25; }
+  100% { transform: translateY(0px); opacity: 0.25; }
+}
+
+.ms-lr-magnifier {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: msLrLensFloat 4.6s ease-in-out infinite;
+}
+@keyframes msLrLensFloat {
+  0%, 100% { transform: translate(0px, 0px) rotate(0deg); }
+  50%      { transform: translate(-5px, -7px) rotate(-3deg); }
+}
+
+.ms-lr-ekg-trace {
+  stroke-dasharray: 64;
+  animation: msLrEkgDraw 2.6s ease-in-out infinite;
+}
+@keyframes msLrEkgDraw {
+  0%   { stroke-dashoffset: 64; opacity: 0.35; }
+  50%  { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: -64; opacity: 0.35; }
+}
+
+.ms-lr-sparkle-dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: msLrTwinkle 3.2s ease-in-out infinite;
+}
+.ms-lr-sparkle-dot--delayed {
+  animation-delay: 1.5s;
+}
+@keyframes msLrTwinkle {
+  0%, 100% { transform: scale(0.8); opacity: 0.45; }
+  50%      { transform: scale(1.25); opacity: 1; }
 }
 
 @media (max-width: 1080px) {
@@ -450,8 +513,8 @@
 /* ── Hero right: upload panel ── */
 .ms-lr-hero-right {
   position: relative;
-  flex: 0 0 360px;
-  min-height: 300px;
+  flex: 0 0 370px;
+  min-height: 315px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -460,45 +523,61 @@
 .ms-lr-hero-blob {
   position: absolute;
   border-radius: 50%;
-  filter: blur(2px);
-  opacity: 0.45;
+  filter: blur(8px);
+  opacity: 0.52;
   z-index: 0;
+  animation: msLrBlobFloat 8s ease-in-out infinite;
+}
+@keyframes msLrBlobFloat {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50%      { transform: translateY(-8px) scale(1.04); }
 }
 
 .ms-lr-hero-blob--1 {
   width: 240px; height: 240px;
-  background: rgba(215, 184, 149, 0.35);
-  top: -10px; right: 10px;
+  background: rgba(215, 184, 149, 0.38);
+  top: -12px; right: 8px;
 }
 
 .ms-lr-hero-blob--2 {
   width: 170px; height: 170px;
-  background: var(--lr-green-soft);
-  bottom: -10px; left: 10px;
+  background: rgba(156, 107, 69, 0.14);
+  bottom: -12px; left: 8px;
+  animation-delay: -3.5s;
 }
 
 .ms-lr-upload-panel {
   position: relative;
+  overflow: hidden;
   z-index: 1;
   width: 100%;
-  max-width: 340px;
-  min-height: 260px;
-  border-radius: 16px;
-  background: #fff;
-  border: 1px solid rgba(215, 184, 149, 0.5);
-  box-shadow: 0 16px 36px rgba(80, 60, 30, 0.10);
+  max-width: 356px;
+  min-height: 276px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, #FBF8F4 100%);
+  border: 1.5px dashed rgba(156, 107, 69, 0.34);
+  box-shadow: 0 18px 42px rgba(111, 71, 45, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 0.6rem;
+  gap: 0.65rem;
   padding: 2rem 1.75rem;
-  transition: border-color 0.2s, box-shadow 0.2s;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease;
 }
 
 .ms-lr-upload-panel:hover {
   border-color: var(--ms-luxury-brown);
+  transform: translateY(-3px);
+  box-shadow: 0 24px 50px rgba(111, 71, 45, 0.15);
+}
+
+.ms-lr-upload-panel--dragging {
+  border-color: var(--ms-btn);
+  background: linear-gradient(180deg, #FFFDF9 0%, #F6EDE2 100%);
+  transform: scale(1.02);
+  box-shadow: 0 24px 54px rgba(111, 71, 45, 0.18), 0 0 0 5px rgba(215, 184, 149, 0.28);
 }
 
 .ms-lr-upload-panel--selected {
@@ -506,36 +585,107 @@
   border-color: var(--ms-soft-gold);
 }
 
-.ms-lr-upload-icon {
-  width: 60px; height: 60px;
+.ms-lr-upload-icon-wrap {
+  position: relative;
+  width: 68px; height: 68px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0.25rem;
+}
+
+.ms-lr-upload-halo {
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
-  background: rgba(156, 107, 69, 0.1);
+  border: 1.5px solid rgba(156, 107, 69, 0.28);
+  animation: msLrHaloPulse 2.6s ease-out infinite;
+}
+.ms-lr-upload-halo--delay {
+  animation-delay: 1.3s;
+}
+@keyframes msLrHaloPulse {
+  0%   { transform: scale(0.76); opacity: 0.85; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+
+.ms-lr-upload-icon {
+  position: relative;
+  z-index: 1;
+  width: 58px; height: 58px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #F5ECE2 0%, #EAD8C4 100%);
   color: var(--ms-luxury-brown);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 0.4rem;
+  box-shadow: 0 8px 20px rgba(111, 71, 45, 0.14);
+  transition: transform 0.25s ease, background 0.25s ease, color 0.25s ease;
+}
+.ms-lr-upload-panel:hover .ms-lr-upload-icon,
+.ms-lr-upload-panel--dragging .ms-lr-upload-icon {
+  transform: translateY(-2px) scale(1.05);
+  background: linear-gradient(135deg, #6F472D 0%, #9C6B45 100%);
+  color: #FFFBF6;
 }
 
 .ms-lr-upload-title {
   font-family: 'Playfair Display', serif;
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   font-weight: 700;
   color: var(--ms-text-primary);
 }
 
 .ms-lr-upload-sub {
   font-family: 'Inter', sans-serif;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--ms-text-secondary);
-  margin-bottom: 0.5rem;
+}
+
+.ms-lr-upload-formats {
+  display: flex;
+  gap: 0.38rem;
+  justify-content: center;
+  margin-bottom: 0.35rem;
+}
+
+.ms-lr-format-pill {
+  font-family: 'Inter', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--ms-luxury-brown);
+  background: rgba(156, 107, 69, 0.09);
+  border: 1px solid rgba(156, 107, 69, 0.18);
+  border-radius: 999px;
+  padding: 0.16rem 0.55rem;
 }
 
 .ms-lr-upload-choose {
+  position: relative;
+  overflow: hidden;
   border-radius: 999px !important;
-  padding: 0.65rem 1.5rem !important;
+  padding: 0.7rem 1.65rem !important;
   white-space: nowrap;
   flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(111, 71, 45, 0.22);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.ms-lr-upload-choose::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.25) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: msLrBtnSheen 4.5s ease-in-out infinite;
+}
+@keyframes msLrBtnSheen {
+  0%, 60% { transform: translateX(-120%); }
+  100%    { transform: translateX(130%); }
+}
+.ms-lr-upload-choose:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 24px rgba(111, 71, 45, 0.30);
 }
 
 .ms-lr-upload-choose svg {
@@ -549,7 +699,7 @@
   font-family: 'Inter', sans-serif;
   font-size: 0.72rem;
   color: var(--ms-text-secondary);
-  margin-top: 0.75rem;
+  margin-top: 0.45rem;
 }
 
 .ms-labreport-page .ms-lr-file-chip--panel {

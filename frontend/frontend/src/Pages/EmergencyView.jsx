@@ -1,9 +1,10 @@
 import { API_BASE } from "../config";
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
+import { LanguageToggle } from "../components/Layout";
+import { useLang } from "../context/LanguageContext";
 import "./EmergencyView.css";
 
-// Safe helper — same reason as HealthInfo.jsx (backend "detail" kabhi array bhi hota hai)
 const extractErrorMessage = (detail, fallback) => {
   if (!detail) return fallback;
   if (typeof detail === "string") return detail;
@@ -18,6 +19,7 @@ const extractErrorMessage = (detail, fallback) => {
 
 export default function EmergencyView() {
   const { token } = useParams();
+  const { pick } = useLang();
 
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -26,6 +28,7 @@ export default function EmergencyView() {
   useEffect(() => {
     if (!token) return;
     fetchProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   const fetchProfile = async () => {
@@ -35,12 +38,17 @@ export default function EmergencyView() {
       const res = await fetch(API_BASE + `/health/qr/${token}`);
       const data = await res.json();
       if (!res.ok) {
-        setError(extractErrorMessage(data.detail, "Ye QR valid nahi hai ya expire ho gaya hai."));
+        setError(
+          extractErrorMessage(
+            data.detail,
+            pick("This QR code is invalid or expired.", "यह QR कोड अमान्य है या समाप्त हो गया है।")
+          )
+        );
       } else {
         setProfile(data);
       }
     } catch {
-      setError("Backend se connect nahi ho pa raha.");
+      setError(pick("Unable to reach server.", "बैकएंड से कनेक्ट नहीं हो पा रहा।"));
     } finally {
       setLoading(false);
     }
@@ -49,14 +57,18 @@ export default function EmergencyView() {
   return (
     <div className="ms-ev-page">
       <div className="ms-ev-card">
-        <div className="ms-ev-header">
-          <span className="ms-ev-badge">EMERGENCY MEDICAL ID</span>
+        <div
+          className="ms-ev-header"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem" }}
+        >
+          <span className="ms-ev-badge">{pick("EMERGENCY MEDICAL ID", "आपातकालीन मेडिकल पहचान")}</span>
+          <LanguageToggle compact />
         </div>
 
         {loading && (
           <div className="ms-ev-loading">
             <div className="ms-ev-spinner" />
-            <p>Profile load ho raha hai...</p>
+            <p>{pick("Loading emergency profile...", "प्रोफ़ाइल लोड हो रहा है...")}</p>
           </div>
         )}
 
@@ -75,28 +87,28 @@ export default function EmergencyView() {
 
             {profile.critical_conditions && (
               <div className="ms-ev-section ms-ev-critical">
-                <span className="ms-ev-label">Critical Conditions</span>
+                <span className="ms-ev-label">{pick("Critical Conditions", "गंभीर बीमारियां")}</span>
                 <p>{profile.critical_conditions}</p>
               </div>
             )}
 
             {profile.allergies && (
               <div className="ms-ev-section">
-                <span className="ms-ev-label">Allergies</span>
+                <span className="ms-ev-label">{pick("Allergies", "एलर्जी")}</span>
                 <p>{profile.allergies}</p>
               </div>
             )}
 
             {profile.medicines && (
               <div className="ms-ev-section">
-                <span className="ms-ev-label">Current Medicines</span>
+                <span className="ms-ev-label">{pick("Current Medicines", "वर्तमान दवाएं")}</span>
                 <p>{profile.medicines}</p>
               </div>
             )}
 
             {(profile.emergency_contact_name || profile.emergency_contact_phone) && (
               <div className="ms-ev-section ms-ev-contact">
-                <span className="ms-ev-label">Emergency Contact</span>
+                <span className="ms-ev-label">{pick("Emergency Contact", "आपातकालीन संपर्क")}</span>
                 <p>
                   {profile.emergency_contact_name}
                   {profile.emergency_contact_name && profile.emergency_contact_phone ? " — " : ""}
@@ -110,8 +122,10 @@ export default function EmergencyView() {
             )}
 
             <p className="ms-ev-footer-note">
-              Ye info MediSarthi ke emergency QR se li gayi hai — login ke bina dikhayi
-              ja rahi hai taaki emergency mein turant kaam aaye.
+              {pick(
+                "Shared via MediSarthi Emergency QR — accessible without login for urgent care.",
+                "यह जानकारी MediSarthi इमरजेंसी QR से साझा की गई है — आपात स्थिति में बिना लॉगिन देखी जा सकती है।"
+              )}
             </p>
           </div>
         )}
