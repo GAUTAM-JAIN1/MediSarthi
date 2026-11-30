@@ -271,3 +271,24 @@ def test_offering_alternative_forces_ask_patient_even_if_model_says_speak():
         )
     assert turn["action"] == "ask_patient"
     assert len(turn["options"]) == 2
+
+
+def test_speech_to_text_imports_without_initializing_portaudio():
+    import importlib
+
+    prev_mod = sys.modules.pop("agents.speech_to_text", None)
+    prev_sd = sys.modules.get("sounddevice")
+    # Blocking sounddevice simulates a headless Linux runner without PulseAudio/PortAudio
+    sys.modules["sounddevice"] = None
+    try:
+        mod = importlib.import_module("agents.speech_to_text")
+        assert hasattr(mod, "transcribe_audio")
+        assert hasattr(mod, "connect_assemblyai")
+    finally:
+        if prev_sd is None:
+            sys.modules.pop("sounddevice", None)
+        else:
+            sys.modules["sounddevice"] = prev_sd
+        sys.modules.pop("agents.speech_to_text", None)
+        if prev_mod is not None:
+            sys.modules["agents.speech_to_text"] = prev_mod
