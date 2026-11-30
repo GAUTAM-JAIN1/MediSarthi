@@ -1,5 +1,3 @@
-import sounddevice as sd
-from scipy.io.wavfile import write
 from dotenv import load_dotenv
 import os
 import assemblyai as aai
@@ -11,6 +9,10 @@ aai.settings.api_key = API_KEY
 
 # ===== 1. Record audio from microphone =====
 def record_audio(filename="speech.wav", duration=10, fs=16000):
+    # Lazy import so headless servers / CI runners without PulseAudio can import this module safely.
+    import sounddevice as sd
+    from scipy.io.wavfile import write
+
     print(f"Speak now for {duration} seconds...")
     recording = sd.rec(int(duration * fs), samplerate=fs, channels=1)
     sd.wait()

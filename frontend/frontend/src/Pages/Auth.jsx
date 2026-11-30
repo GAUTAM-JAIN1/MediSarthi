@@ -2,6 +2,7 @@ import { API_BASE } from "../config";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
+import { useLang } from "../context/LanguageContext";
 import "./Auth.css";
 
 const EMPTY_FORM = {
@@ -16,6 +17,7 @@ const EMPTY_FORM = {
 };
 
 export default function Auth() {
+  const { pick } = useLang();
   const [mode, setMode] = useState("login"); // "login" | "signup"
   const [form, setForm] = useState(EMPTY_FORM);
   const [loading, setLoading] = useState(false);
@@ -27,8 +29,6 @@ export default function Auth() {
     setError("");
   };
 
-  // Backend kabhi string error deta hai, kabhi FastAPI validation array.
-  // Ye function hamesha ek safe, readable string return karega.
   const extractErrorMessage = (data, fallback) => {
     if (!data) return fallback;
     const detail = data.detail;
@@ -48,24 +48,24 @@ export default function Auth() {
   const handleSubmit = async () => {
     setError("");
     if (!form.email || !form.password) {
-      setError("Email aur password dono zaroori hain.");
+      setError(pick("Email and password are both required.", "ईमेल और पासवर्ड दोनों ज़रूरी हैं।"));
       return;
     }
     if (mode === "signup") {
       if (!form.name) {
-        setError("Naam bhi bharo bhai.");
+        setError(pick("Please enter your full name.", "कृपया अपना पूरा नाम भरें।"));
         return;
       }
       if (!form.age || Number(form.age) <= 0) {
-        setError("Sahi age daalo.");
+        setError(pick("Please enter a valid age.", "कृपया सही उम्र दर्ज करें।"));
         return;
       }
       if (!form.gender) {
-        setError("Gender select karo.");
+        setError(pick("Please select your gender.", "कृपया लिंग चुनें।"));
         return;
       }
       if (!form.city || !form.state) {
-        setError("City aur State dono zaroori hain.");
+        setError(pick("City and state are both required.", "शहर और राज्य दोनों ज़रूरी हैं।"));
         return;
       }
     }
@@ -77,7 +77,6 @@ export default function Auth() {
           ? API_BASE + "/auth/login"
           : API_BASE + "/auth/signup";
 
-      // Backend Pydantic model (JSON body) expect karta hai, FormData nahi.
       const payload =
         mode === "login"
           ? { email: form.email, password: form.password }
@@ -100,16 +99,25 @@ export default function Auth() {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(extractErrorMessage(data, "Kuch gadbad ho gayi, dobara try karo."));
+        setError(
+          extractErrorMessage(
+            data,
+            pick("Something went wrong. Please try again.", "कुछ गड़बड़ हो गई, कृपया दोबारा प्रयास करें।")
+          )
+        );
       } else {
-        // user_id save karo localStorage mein
         localStorage.setItem("ms_user_id", data.user_id);
         localStorage.setItem("ms_user_name", data.name || form.email);
         localStorage.setItem("ms_token", data.access_token);
         navigate("/");
       }
     } catch {
-      setError("Server se connect nahi ho pa raha. Backend chal raha hai?");
+      setError(
+        pick(
+          "Unable to connect to the server. Please check if the backend is running.",
+          "सर्वर से कनेक्ट नहीं हो पा रहा। कृपया जांचें कि बैकएंड चल रहा है।"
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -119,43 +127,48 @@ export default function Auth() {
     <Layout>
       <div className="ms-auth-wrapper">
         <div className="ms-auth-card">
-          {/* Logo / heading */}
           <div className="ms-auth-header">
             <div className="ms-auth-logo">✦</div>
             <h1 className="ms-auth-title">MediSarthi</h1>
             <p className="ms-auth-subtitle">
               {mode === "login"
-                ? "Apne account mein wapis aao"
-                : "Naya account banao"}
+                ? pick("Welcome back to your account", "अपने अकाउंट में वापस आएं")
+                : pick("Create your personal health account", "नया स्वास्थ्य अकाउंट बनाएं")}
             </p>
           </div>
 
-          {/* Tab switcher */}
           <div className="ms-auth-tabs">
             <button
+              type="button"
               className={`ms-auth-tab ${mode === "login" ? "active" : ""}`}
-              onClick={() => { setMode("login"); setError(""); }}
+              onClick={() => {
+                setMode("login");
+                setError("");
+              }}
             >
-              Login
+              {pick("Login", "लॉगिन")}
             </button>
             <button
+              type="button"
               className={`ms-auth-tab ${mode === "signup" ? "active" : ""}`}
-              onClick={() => { setMode("signup"); setError(""); }}
+              onClick={() => {
+                setMode("signup");
+                setError("");
+              }}
             >
-              Sign Up
+              {pick("Sign Up", "साइन अप")}
             </button>
           </div>
 
-          {/* Form */}
           <div className="ms-auth-form">
             {mode === "signup" && (
               <div className="ms-auth-field">
-                <label className="ms-auth-label">Naam</label>
+                <label className="ms-auth-label">{pick("Full Name", "पूरा नाम")}</label>
                 <input
                   className="ms-auth-input"
                   type="text"
                   name="name"
-                  placeholder="Tumhara naam"
+                  placeholder={pick("Your full name", "आपका नाम")}
                   value={form.name}
                   onChange={handleChange}
                 />
@@ -163,7 +176,7 @@ export default function Auth() {
             )}
 
             <div className="ms-auth-field">
-              <label className="ms-auth-label">Email</label>
+              <label className="ms-auth-label">{pick("Email", "ईमेल")}</label>
               <input
                 className="ms-auth-input"
                 type="email"
@@ -175,7 +188,7 @@ export default function Auth() {
             </div>
 
             <div className="ms-auth-field">
-              <label className="ms-auth-label">Password</label>
+              <label className="ms-auth-label">{pick("Password", "पासवर्ड")}</label>
               <input
                 className="ms-auth-input"
                 type="password"
@@ -190,38 +203,38 @@ export default function Auth() {
               <>
                 <div className="ms-auth-row">
                   <div className="ms-auth-field">
-                    <label className="ms-auth-label">Age</label>
+                    <label className="ms-auth-label">{pick("Age", "उम्र")}</label>
                     <input
                       className="ms-auth-input"
                       type="number"
                       name="age"
                       min="1"
                       max="120"
-                      placeholder="21"
+                      placeholder="24"
                       value={form.age}
                       onChange={handleChange}
                     />
                   </div>
 
                   <div className="ms-auth-field">
-                    <label className="ms-auth-label">Gender</label>
+                    <label className="ms-auth-label">{pick("Gender", "लिंग")}</label>
                     <select
                       className="ms-auth-input ms-auth-select"
                       name="gender"
                       value={form.gender}
                       onChange={handleChange}
                     >
-                      <option value="">Select</option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                      <option value="Other">Other</option>
+                      <option value="">{pick("Select", "चुनें")}</option>
+                      <option value="Male">{pick("Male", "पुरुष")}</option>
+                      <option value="Female">{pick("Female", "महिला")}</option>
+                      <option value="Other">{pick("Other", "अन्य")}</option>
                     </select>
                   </div>
                 </div>
 
                 <div className="ms-auth-row">
                   <div className="ms-auth-field">
-                    <label className="ms-auth-label">City</label>
+                    <label className="ms-auth-label">{pick("City", "शहर")}</label>
                     <input
                       className="ms-auth-input"
                       type="text"
@@ -233,7 +246,7 @@ export default function Auth() {
                   </div>
 
                   <div className="ms-auth-field">
-                    <label className="ms-auth-label">State</label>
+                    <label className="ms-auth-label">{pick("State", "राज्य")}</label>
                     <input
                       className="ms-auth-input"
                       type="text"
@@ -246,12 +259,17 @@ export default function Auth() {
                 </div>
 
                 <div className="ms-auth-field">
-                  <label className="ms-auth-label">Allergies (optional)</label>
+                  <label className="ms-auth-label">
+                    {pick("Allergies (optional)", "एलर्जी (वैकल्पिक)")}
+                  </label>
                   <input
                     className="ms-auth-input"
                     type="text"
                     name="allergies"
-                    placeholder="e.g. Penicillin, Dust — chhod do agar koi nahi"
+                    placeholder={pick(
+                      "e.g. Penicillin, Dust — leave blank if none",
+                      "जैसे Penicillin, धूल — यदि कोई नहीं है तो खाली छोड़ें"
+                    )}
                     value={form.allergies}
                     onChange={handleChange}
                   />
@@ -262,31 +280,42 @@ export default function Auth() {
             {error && <p className="ms-auth-error">{error}</p>}
 
             <button
+              type="button"
               className="ms-btn-primary ms-auth-submit"
               onClick={handleSubmit}
               disabled={loading}
             >
               {loading
-                ? "Wait karo..."
+                ? pick("Please wait...", "प्रतीक्षा करें...")
                 : mode === "login"
-                ? "Login Karo"
-                : "Account Banao"}
+                ? pick("Login", "लॉगिन करें")
+                : pick("Create Account", "अकाउंट बनाएं")}
             </button>
           </div>
 
           <p className="ms-auth-switch">
             {mode === "login" ? (
               <>
-                Naya user ho?{" "}
-                <span onClick={() => { setMode("signup"); setError(""); }}>
-                  Sign up karo
+                {pick("New to MediSarthi?", "नए यूज़र हैं?")}{" "}
+                <span
+                  onClick={() => {
+                    setMode("signup");
+                    setError("");
+                  }}
+                >
+                  {pick("Sign up", "साइन अप करें")}
                 </span>
               </>
             ) : (
               <>
-                Pehle se account hai?{" "}
-                <span onClick={() => { setMode("login"); setError(""); }}>
-                  Login karo
+                {pick("Already have an account?", "पहले से अकाउंट है?")}{" "}
+                <span
+                  onClick={() => {
+                    setMode("login");
+                    setError("");
+                  }}
+                >
+                  {pick("Log in", "लॉगिन करें")}
                 </span>
               </>
             )}

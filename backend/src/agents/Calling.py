@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import asyncio
 import base64
@@ -14,7 +15,12 @@ from fastapi.responses import PlainTextResponse
 from twilio.rest import Client
 import uvicorn
 
-from agents.Calling_Ai import decide_reply, summarize_conversation
+from agents.Calling_Ai import (
+    _is_filler_noise,
+    _is_hold_backchannel,
+    decide_call_turn,
+    summarize_conversation,
+)
 from agents.speech_to_text import connect_assemblyai, send_audio
 from agents.text_to_speech import text_to_speech
 
@@ -50,15 +56,22 @@ _CURRENT_CALL = {
 }
 
 # ── NEW: shared call status, polled by GET /call/status in main.py ───────────
-# state: idle | dialing | in_call | completed | failed
+# state: idle | dialing | in_call | awaiting_user | completed | failed
 _CALL_STATUS = {
     "state": "idle",
     "to_number": None,
     "summary": None,
     "transcript": [],
     "error": None,
+    "pending_question": None,
+    "pending_options": [],
+    "pending_deadline": None,
+    "owner_user_id": None,
 }
 _status_lock = threading.Lock()
+_USER_DECISION_EVENT = threading.Event()
+_USER_DECISION_TEXT = None
+_HOLD_WAIT_SECONDS = 25
 
 
 def _set_status(**kwargs):
@@ -67,10 +80,28 @@ def _set_status(**kwargs):
 
 
 def get_call_status() -> dict:
-    """Read-only snapshot of the current/last call's status. Used by main.py's
-    GET /call/status endpoint, which the frontend polls after scheduling a call."""
+    """Read-only public snapshot of the current/last call's status."""
     with _status_lock:
-        return dict(_CALL_STATUS)
+        return {k: v for k, v in _CALL_STATUS.items() if k != "owner_user_id"}
+
+
+def submit_user_decision(decision: str, user_id: str | None = None) -> dict:
+    """Deliver patient confirmation from /call/respond while AI holds the call."""
+    global _USER_DECISION_TEXT
+    clean = decision.strip()
+    with _status_lock:
+        if _CALL_STATUS.get("state") != "awaiting_user":
+            raise ValueError("Koi live confirmation pending nahi hai.")
+        owner = _CALL_STATUS.get("owner_user_id")
+        if owner and user_id and owner != user_id:
+            raise PermissionError("Yeh active call kisi aur user ki hai.")
+        _USER_DECISION_TEXT = clean
+        _CALL_STATUS["state"] = "in_call"
+        _CALL_STATUS["pending_question"] = None
+        _CALL_STATUS["pending_options"] = []
+        _CALL_STATUS["pending_deadline"] = None
+        _USER_DECISION_EVENT.set()
+    return {"status": "received", "decision": clean}
 
 
 CALL_PORT = 8001  # Separate from main API (8080) — Twilio needs its own port
@@ -176,10 +207,10 @@ async def twiml_webhook():
     ngrok_url = os.environ.get("_MEDISARTHI_NGROK_URL", "")
     ws_host = ngrok_url.replace("https://", "").replace("http://", "")
 
+    patient_ref = _CURRENT_CALL["patient_name"] or "a patient"
     greeting = (
-        f"Hello, this is MediSarthi AI assistant calling on behalf of "
-        f"{_CURRENT_CALL['patient_name'] or 'a patient'}. "
-        f"I would like to book an appointment. Please hold for a moment."
+        f"Hello, I am calling on behalf of {patient_ref} "
+        f"to schedule a doctor's appointment."
     )
 
     return f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -206,56 +237,195 @@ async def media_stream(websocket: WebSocket):
     ws_aai = await connect_assemblyai()
     stream_sid = None
     history = []
+    stream_closed = False
 
-    async def _listen_transcripts():
-        nonlocal stream_sid, history
-        while True:
+    async def _speak_text(text_out: str):
+        if stream_closed or not text_out or not text_out.strip():
+            return
+        audio_bytes = await asyncio.to_thread(text_to_speech, text_out)
+        if audio_bytes and stream_sid and not stream_closed:
+            payload = base64.b64encode(audio_bytes).decode("utf-8")
+            await websocket.send_text(json.dumps({
+                "event": "media",
+                "streamSid": stream_sid,
+                "media": {"payload": payload},
+            }))
+
+    def _record_line(line: str):
+        nonlocal history
+        history.append(line)
+        if len(history) > 20:
+            history = history[-15:]
+        _set_status(transcript=list(history))
+
+    _turn_queue: asyncio.Queue = asyncio.Queue()
+
+    def _is_hold_ack_or_noise(text: str) -> bool:
+        low = re.sub(r"[^\w\s]", "", (text or "").lower()).strip()
+        if _is_filler_noise(text) or _is_hold_backchannel(text):
+            return True
+        return low in {
+            "okay", "ok", "alright", "sure", "yes", "fine",
+            "take your time", "no problem", "no worries", "thank you", "thanks",
+        }
+
+    def _is_hold_checkin(text: str) -> bool:
+        low = re.sub(r"[^\w\s]", "", (text or "").lower()).strip()
+        return low in {"hello", "are you there", "can you hear me", "tell me", "yes go ahead"}
+
+    async def _pump_aai_turns():
+        while not stream_closed:
             try:
                 raw = await ws_aai.recv()
                 msg = json.loads(raw)
-
-                # AssemblyAI v3 streaming sends Turn events
                 if msg.get("type") == "Turn" and msg.get("end_of_turn"):
                     transcript = msg.get("transcript", "").strip()
-                    if not transcript:
+                    if not transcript or _is_filler_noise(transcript):
                         continue
+                    await _turn_queue.put(transcript)
+            except Exception as e:
+                if not stream_closed:
+                    print(f"[Calling] AssemblyAI reader stopped: {e}")
+                break
 
-                    print(f"[Calling] Receptionist: {transcript}")
-                    history.append(f"Receptionist: {transcript}")
+    async def _wait_user_decision_draining_turns() -> bool:
+        wait_task = asyncio.create_task(
+            asyncio.to_thread(_USER_DECISION_EVENT.wait, _HOLD_WAIT_SECONDS)
+        )
+        reassured = False
+        try:
+            while not wait_task.done() and not stream_closed:
+                get_task = asyncio.create_task(_turn_queue.get())
+                done, _ = await asyncio.wait(
+                    {wait_task, get_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if get_task in done:
+                    held_text = get_task.result()
+                    if _is_hold_ack_or_noise(held_text):
+                        continue
+                    if _is_hold_checkin(held_text):
+                        if not reassured:
+                            reassured = True
+                            hold_ping = "Still checking with the patient, just a few more seconds please."
+                            _record_line(f"AI: {hold_ping}")
+                            await _speak_text(hold_ping)
+                        continue
+                    print(f"[Calling] Receptionist (during hold): {held_text}")
+                    _record_line(f"Receptionist: {held_text}")
+                else:
+                    get_task.cancel()
+                    try:
+                        await get_task
+                    except asyncio.CancelledError:
+                        pass
 
-                    reply = decide_reply(
-                        transcript_text=transcript,
-                        conversation_history=history,
-                        disease=_CURRENT_CALL["disease"],
-                        doctor_name=_CURRENT_CALL["doctor"],
-                        slot=_CURRENT_CALL["slot"],
-                        patient_name=_CURRENT_CALL["patient_name"],
-                        reason=_CURRENT_CALL["reason"],
+            # Drain any already-queued filler turns from during the hold
+            while not _turn_queue.empty():
+                try:
+                    leftover = _turn_queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+                if not _is_hold_ack_or_noise(leftover) and not _is_hold_checkin(leftover):
+                    print(f"[Calling] Receptionist (during hold): {leftover}")
+                    _record_line(f"Receptionist: {leftover}")
+
+            return wait_task.result() if wait_task.done() else False
+        finally:
+            if not wait_task.done():
+                wait_task.cancel()
+
+    async def _listen_transcripts():
+        nonlocal stream_sid, history
+        global _USER_DECISION_TEXT
+        while not stream_closed:
+            try:
+                transcript = await _turn_queue.get()
+                if stream_closed or not transcript:
+                    continue
+
+                print(f"[Calling] Receptionist: {transcript}")
+                _record_line(f"Receptionist: {transcript}")
+
+                turn = await asyncio.to_thread(
+                    decide_call_turn,
+                    transcript_text=transcript,
+                    conversation_history=list(history),
+                    disease=_CURRENT_CALL["disease"],
+                    doctor_name=_CURRENT_CALL["doctor"],
+                    slot=_CURRENT_CALL["slot"],
+                    patient_name=_CURRENT_CALL["patient_name"],
+                    reason=_CURRENT_CALL["reason"],
+                )
+                action = turn.get("action")
+                if action == "noop":
+                    continue
+
+                reply = (turn.get("reply") or "").strip() or "Sorry, could you please repeat that?"
+                print(f"[Calling] AI ({action}): {reply}")
+                _record_line(f"AI: {reply}")
+                await _speak_text(reply)
+
+                if action == "ask_patient" and not stream_closed:
+                    with _status_lock:
+                        _USER_DECISION_EVENT.clear()
+                        _USER_DECISION_TEXT = None
+                    deadline = time.time() + _HOLD_WAIT_SECONDS
+                    _set_status(
+                        state="awaiting_user",
+                        pending_question=turn.get("question") or f"Clinic asked: {transcript}",
+                        pending_options=turn.get("options") or [],
+                        pending_deadline=deadline,
+                        transcript=list(history),
                     )
-                    print(f"[Calling] AI: {reply}")
-                    history.append(f"AI: {reply}")
 
-                    # Keep history bounded
-                    if len(history) > 20:
-                        history = history[-15:]
+                    got_reply = await _wait_user_decision_draining_turns()
+                    with _status_lock:
+                        decision_text = _USER_DECISION_TEXT
+                        _USER_DECISION_TEXT = None
+                        _USER_DECISION_EVENT.clear()
 
-                    # Live-update the shared transcript while the call is still
-                    # in progress, so a poller can show partial progress too.
-                    _set_status(transcript=list(history))
+                    if stream_closed:
+                        break
 
-                    audio_bytes = text_to_speech(reply)
-                    if audio_bytes and stream_sid:
-                        payload = base64.b64encode(audio_bytes).decode("utf-8")
-                        await websocket.send_text(json.dumps({
-                            "event": "media",
-                            "streamSid": stream_sid,
-                            "media": {"payload": payload},
-                        }))
+                    _set_status(
+                        state="in_call",
+                        pending_question=None,
+                        pending_options=[],
+                        pending_deadline=None,
+                    )
 
+                    if got_reply and decision_text:
+                        print(f"[Calling] Patient decision: {decision_text}")
+                        _record_line(f"Patient: {decision_text}")
+                        followup = await asyncio.to_thread(
+                            decide_call_turn,
+                            transcript_text=transcript,
+                            conversation_history=list(history),
+                            disease=_CURRENT_CALL["disease"],
+                            doctor_name=_CURRENT_CALL["doctor"],
+                            slot=_CURRENT_CALL["slot"],
+                            patient_name=_CURRENT_CALL["patient_name"],
+                            reason=_CURRENT_CALL["reason"],
+                            user_decision=decision_text,
+                        )
+                        follow_reply = (followup.get("reply") or "").strip() or decision_text
+                        print(f"[Calling] AI (followup): {follow_reply}")
+                        _record_line(f"AI: {follow_reply}")
+                        await _speak_text(follow_reply)
+                    else:
+                        timeout_msg = "I couldn't reach the patient right now to confirm that option. We'll call back shortly, thank you and goodbye!"
+                        print(f"[Calling] AI (hold timeout): {timeout_msg}")
+                        _record_line(f"AI: {timeout_msg}")
+                        await _speak_text(timeout_msg)
+
+            except asyncio.CancelledError:
+                break
             except Exception as e:
                 print(f"[Calling] Transcript listener error: {e}")
                 break
 
+    pumper = asyncio.create_task(_pump_aai_turns())
     listener = asyncio.create_task(_listen_transcripts())
     audio_buffer = bytearray()
     MIN_CHUNK = 1000  # bytes — batch audio before sending to AssemblyAI
@@ -281,9 +451,19 @@ async def media_stream(websocket: WebSocket):
                 break
 
     finally:
-        summary = summarize_conversation(history)
+        stream_closed = True
+        _USER_DECISION_EVENT.set()
+        summary = await asyncio.to_thread(summarize_conversation, list(history))
         print(f"[Calling] Call summary:\n{summary}")
-        _set_status(state="completed", summary=summary, transcript=list(history))
+        _set_status(
+            state="completed",
+            summary=summary,
+            transcript=list(history),
+            pending_question=None,
+            pending_options=[],
+            pending_deadline=None,
+        )
+        pumper.cancel()
         listener.cancel()
         try:
             await ws_aai.close()
@@ -322,6 +502,7 @@ def start_call(
     availability: str,
     patient_name: str = "",
     reason: str = "",
+    owner_user_id: str | None = None,
 ):
     """
     Entry point called by main.py's /call/schedule endpoint (in a thread).
@@ -331,12 +512,21 @@ def start_call(
     4. Launches the Twilio call in another thread.
     5. Starts the mini uvicorn server (blocks this thread until the call ends).
     """
+    global _USER_DECISION_TEXT
+    with _status_lock:
+        _USER_DECISION_TEXT = None
+        _USER_DECISION_EVENT.clear()
+
     _set_status(
         state="dialing",
         to_number=number,
         summary=None,
         transcript=[],
         error=None,
+        pending_question=None,
+        pending_options=[],
+        pending_deadline=None,
+        owner_user_id=owner_user_id,
     )
 
     ngrok_url = _start_ngrok(CALL_PORT)

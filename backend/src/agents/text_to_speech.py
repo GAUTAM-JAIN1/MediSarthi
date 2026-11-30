@@ -13,6 +13,9 @@ def text_to_speech(text):
     Generates audio using Deepgram Aura (Free Tier friendly).
     Requesting 'mulaw' at 8000Hz for direct Twilio compatibility.
     """
+    if not text or not str(text).strip():
+        return None
+
     url = f"https://api.deepgram.com/v1/speak?model={VOICE_MODEL}&encoding=mulaw&sample_rate=8000&container=none"
     
     headers = {

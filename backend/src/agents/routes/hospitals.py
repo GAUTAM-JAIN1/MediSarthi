@@ -3,8 +3,7 @@ from agents.jwt_utils import get_current_user_id, verify_owner
 from agents.errors import _server_error
 from agents.schemas import LocationRequest
 from agents.auth import get_user_by_id
-from agents.crew import Nearbyhospitals
-from agents.hospital_parser import parse_hospital_list
+from agents.hospital_lookup import format_hospitals_markdown, search_nearby_hospitals
 
 router = APIRouter()
 
@@ -28,15 +27,13 @@ def find_hospitals(
                     status_code=400,
                     detail="User profile mein city/state save nahi hai. Manually bhejo."
                 )
-        inputs = {
-            "city": city,
-            "state": state,
-            "country": location.country,
-            "limit": location.limit
-        }
-        result = Nearbyhospitals().crew(user_id=location.user_id).kickoff(inputs=inputs)
-        raw_text = getattr(result, "raw", str(result))
-        hospitals = parse_hospital_list(raw_text)
+        hospitals = search_nearby_hospitals(
+            city=city,
+            state=state,
+            country=location.country or "India",
+            limit=location.limit or 10,
+        )
+        raw_text = format_hospitals_markdown(hospitals)
         return {"hospitals": hospitals, "raw": raw_text}
     except HTTPException:
         raise

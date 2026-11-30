@@ -1,7 +1,6 @@
 // HealthVault.jsx — realistic brass/bronze health vault illustration
 // Decorative SVG (door, frame, rotating wheel) + 5 clickable HTML "drawers"
-// overlaid on the interior recess. Purely presentational — HealthInfo.jsx
-// owns all data/state and passes counts + a click handler in.
+// overlaid on the interior recess.
 
 import { motion } from "framer-motion";
 import {
@@ -13,17 +12,22 @@ import {
   LuChevronRight,
   LuLock,
 } from "react-icons/lu";
+import { useLang } from "../context/LanguageContext";
 import "./HealthVault.css";
 
-const DRAWERS = [
-  { key: "vitals", label: "Vitals", icon: LuHeartPulse },
-  { key: "medications", label: "Medications", icon: LuPill },
-  { key: "reports", label: "Reports", icon: LuFileText },
-  { key: "allergies", label: "Allergies", icon: LuTriangleAlert },
-  { key: "medicalHistory", label: "Medical History", icon: LuHistory },
-];
+const MotionButton = motion.button;
 
 export default function HealthVault({ counts = {}, activeKey, onOpen }) {
+  const { pick } = useLang();
+
+  const drawers = [
+    { key: "vitals", label: pick("Vitals", "वाइटल्स"), icon: LuHeartPulse },
+    { key: "medications", label: pick("Medications", "दवाएं / पर्चे"), icon: LuPill },
+    { key: "reports", label: pick("Reports", "लैब रिपोर्ट्स"), icon: LuFileText },
+    { key: "allergies", label: pick("Allergies", "एलर्जी"), icon: LuTriangleAlert },
+    { key: "medicalHistory", label: pick("Medical History", "मेडिकल इतिहास"), icon: LuHistory },
+  ];
+
   return (
     <div className="vault-outer">
       <div className="vault-glow" aria-hidden="true" />
@@ -67,7 +71,6 @@ export default function HealthVault({ counts = {}, activeKey, onOpen }) {
           </defs>
 
           <g filter="url(#vShadow)">
-            {/* Outer frame */}
             <rect x="380" y="30" width="480" height="580" rx="26" fill="url(#vFrameGrad)" stroke="#4A2F1A" strokeWidth="2" />
             {Array.from({ length: 7 }).map((_, i) => (
               <circle key={`rt-${i}`} cx={410 + i * 65} cy="44" r="4.5" fill="#4A2F1A" opacity="0.6" />
@@ -79,11 +82,9 @@ export default function HealthVault({ counts = {}, activeKey, onOpen }) {
               <circle key={`rr-${i}`} cx="846" cy={54 + i * 68} r="4.5" fill="#4A2F1A" opacity="0.6" />
             ))}
 
-            {/* Interior recess */}
             <rect x="410" y="60" width="420" height="520" rx="18" fill="url(#vInteriorGrad)" />
             <ellipse cx="620" cy="95" rx="200" ry="55" fill="url(#vLampGlow)" />
 
-            {/* Door — swung open, foreshortened for a 3D feel */}
             <g className="vault-door">
               <polygon
                 points="380,30 380,610 40,500 40,140"
@@ -91,20 +92,22 @@ export default function HealthVault({ counts = {}, activeKey, onOpen }) {
                 stroke="#4A2F1A"
                 strokeWidth="2"
               />
-              <polygon points="88,165 88,478 122,468 122,175" fill="#FFFFFF" opacity="0.09" />
+              <polygon
+                className="vault-door-sheen"
+                points="88,165 88,478 134,465 134,178"
+                fill="#FFFFFF"
+                opacity="0.1"
+              />
 
-              {/* hinge pins */}
               <circle cx="380" cy="112" r="15" fill="#3B2412" />
               <circle cx="380" cy="112" r="6" fill="#D7B895" />
               <circle cx="380" cy="522" r="15" fill="#3B2412" />
               <circle cx="380" cy="522" r="6" fill="#D7B895" />
 
-              {/* retracted bolt studs */}
               {Array.from({ length: 5 }).map((_, i) => (
                 <circle key={`bolt-${i}`} cx="360" cy={160 + i * 80} r="6" fill="#4A2F1A" opacity="0.55" />
               ))}
 
-              {/* Wheel handle */}
               <g className="vault-wheel">
                 <circle cx="205" cy="325" r="92" fill="none" stroke="url(#vWheelGrad)" strokeWidth="14" />
                 {Array.from({ length: 8 }).map((_, i) => {
@@ -128,34 +131,40 @@ export default function HealthVault({ counts = {}, activeKey, onOpen }) {
 
         {/* ── Clickable drawers, overlaid on interior recess ── */}
         <div className="vault-drawers">
-          {DRAWERS.map(({ key, label, icon: Icon }) => (
-            <motion.button
-              key={key}
-              type="button"
-              className={`vault-drawer-btn${activeKey === key ? " is-active" : ""}`}
-              onClick={() => onOpen(key)}
-              whileHover={{ scale: 1.025, x: 4 }}
-              whileTap={{ scale: 0.97 }}
-              transition={{ type: "spring", stiffness: 400, damping: 22 }}
-            >
-              <span className="vault-drawer-icon">
-                <Icon size={19} />
-              </span>
-              <span className="vault-drawer-label">{label}</span>
-              <span className="vault-drawer-count">
-                {String(counts[key] ?? 0).padStart(2, "0")}
-              </span>
-              <span className="vault-drawer-chevron">
-                <LuChevronRight size={16} />
-              </span>
-            </motion.button>
-          ))}
+          {drawers.map((drawer, idx) => {
+            const countVal = counts[drawer.key] ?? 0;
+            return (
+              <MotionButton
+                key={drawer.key}
+                type="button"
+                className={`vault-drawer-btn${activeKey === drawer.key ? " is-active" : ""}`}
+                onClick={() => onOpen(drawer.key)}
+                initial={{ opacity: 0, x: 14 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.35, delay: idx * 0.05 }}
+                whileHover={{ scale: 1.025, x: 5 }}
+                whileTap={{ scale: 0.97 }}
+              >
+                <span className="vault-drawer-icon">
+                  <drawer.icon size={19} />
+                </span>
+                <span className="vault-drawer-label">{drawer.label}</span>
+                <span className={`vault-drawer-count${countVal > 0 ? " vault-drawer-count--has" : ""}`}>
+                  {String(countVal).padStart(2, "0")}
+                </span>
+                <span className="vault-drawer-chevron">
+                  <LuChevronRight size={16} />
+                </span>
+              </MotionButton>
+            );
+          })}
         </div>
       </div>
 
       <div className="vault-footer">
+        <span className="vault-status-dot" aria-hidden="true" />
         <LuLock size={13} />
-        <span>Your health vault is encrypted</span>
+        <span>{pick("Your health vault is encrypted", "आपका हेल्थ वॉल्ट सुरक्षित एवं एन्क्रिप्टेड है")}</span>
       </div>
     </div>
   );

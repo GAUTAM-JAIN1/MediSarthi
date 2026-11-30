@@ -103,4 +103,5 @@ def test_openapi_hash_invariant():
     spec_obj = app.openapi()
     spec = json.dumps(spec_obj, sort_keys=True, indent=2)
     computed_hash = hashlib.sha256(spec.encode("utf-8")).hexdigest()
-    assert computed_hash == "c2836fbe8a1a893c4e7f40c5485c16f4b6402347a2b6f100b4d02691ac8bdd67"
+    # Updated after adding POST /call/respond and CallRespondRequest schema
+    assert computed_hash == "60132fa61eb4cf5a1fc051f6666c012b5230fda4c0ecd11a151dcaf47e1c5231"

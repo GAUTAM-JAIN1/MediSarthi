@@ -1,199 +1,96 @@
-import { API_BASE } from "../config";
-import React, { useState, useEffect } from 'react';
+import { API_BASE, JANAUSHADHI_LOCATOR_URL } from "../config";
+import React, { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  LuSearch, LuExternalLink, LuTrendingDown, LuTruck, LuLoader,
-  LuSparkles, LuShieldCheck, LuLock, LuScale, LuStore, LuChevronRight,
-  LuChevronDown, LuPlus, LuAward, LuTag, LuPiggyBank,
-} from 'react-icons/lu';
-import Layout from '../components/Layout.jsx';
-import { useUser } from '../hooks/useUser';
-import '../components/Layout.css';
-import './Compare.css';
+  LuSearch,
+  LuExternalLink,
+  LuTrendingDown,
+  LuLoader,
+  LuSparkles,
+  LuScale,
+  LuStore,
+  LuChevronRight,
+  LuChevronDown,
+  LuPlus,
+  LuAward,
+  LuTag,
+} from "react-icons/lu";
+import Layout from "../components/Layout.jsx";
+import { useLang } from "../context/LanguageContext.jsx";
+import "../components/Layout.css";
+import "./Compare.css";
 
-// Safe helper — same pattern as Auth.jsx/HealthInfo.jsx/FindMedicine.jsx.
+const MotionDiv = motion.div;
+
 const extractErrorMessage = (detail, fallback) => {
   if (!detail) return fallback;
-  if (typeof detail === 'string') return detail;
+  if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
-    return detail.map((d) => (typeof d === 'string' ? d : d?.msg || JSON.stringify(d))).join(', ');
+    return detail
+      .map((d) => (typeof d === "string" ? d : d?.msg || JSON.stringify(d)))
+      .join(", ");
   }
-  if (typeof detail === 'object' && detail.msg) return detail.msg;
+  if (typeof detail === "object" && detail.msg) return detail.msg;
   return fallback;
 };
 
-// Real browser automation genuinely takes 1-3 minutes per medicine — the
-// agent is opening actual pharmacy sites, searching, and reading pages, not
-// hitting a fast API. A single static "please wait" line over that long a
-// wait reads as broken/stuck. This rotates through honest, specific status
-// messages and shows elapsed time, so the wait feels alive instead of frozen.
-const PROGRESS_MESSAGES = [
-  'Apollo Pharmacy khol rahe hain...',
-  'Medicine search kar rahe hain...',
-  'Product details padh rahe hain...',
-  '1mg pe switch kar rahe hain...',
-  'Price aur delivery info nikal rahe hain...',
-  'Almost done, results compile ho rahe hain...',
+const QUICK_MEDICINES = [
+  "Paracetamol 650mg",
+  "Metformin 500mg",
+  "Atorvastatin 10mg",
+  "Pantoprazole 40mg",
 ];
 
-// UNCHANGED — same interval/timer logic
-function LoadingProgress() {
-  const [messageIndex, setMessageIndex] = useState(0);
-  const [elapsed, setElapsed] = useState(0);
-
-  useEffect(() => {
-    const messageTimer = setInterval(() => {
-      setMessageIndex((i) => (i + 1) % PROGRESS_MESSAGES.length);
-    }, 8000);
-    const clockTimer = setInterval(() => {
-      setElapsed((e) => e + 1);
-    }, 1000);
-    return () => {
-      clearInterval(messageTimer);
-      clearInterval(clockTimer);
-    };
-  }, []);
-
-  const minutes = Math.floor(elapsed / 60);
-  const seconds = elapsed % 60;
-  const timeLabel = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-
-  return (
-    <div className="ms-cmp-loading-hint">
-      <LuLoader className="ms-cmp-spin" size={14} />
-      <span>
-        {PROGRESS_MESSAGES[messageIndex]} ({timeLabel} ho gaye — yeh normally
-        1-3 minute lagta hai, real pharmacy sites check ho rahi hain)
-      </span>
-    </div>
-  );
-}
-
-// One site's result card. "Buy" is always a plain link out to the pharmacy's
-// own product page — nothing is ever added to a cart by this app on the
-// user's behalf. UNCHANGED — no logic touched, only used inside the
-// expandable detail panel of a comparison row now.
-function SiteResultCard({ result, isBestPrice, isFastestDelivery }) {
+function SiteResultCard({ result, isBestPrice, index, pick }) {
   const unavailable = !result.available;
 
   return (
-    <div className={`ms-cmp-row ms-card ${unavailable ? 'ms-cmp-row--unavailable' : ''}`}>
+    <MotionDiv
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.24, delay: Math.min(index * 0.035, 0.25) }}
+      className={`ms-cmp-row ms-card ${isBestPrice ? "ms-cmp-row--best" : ""} ${unavailable ? "ms-cmp-row--unavailable" : ""}`}
+    >
       <div className="ms-cmp-row-main">
-        <div className="ms-cmp-pharmacy">
-          <span className="ms-cmp-pharmacy-icon"><LuStore /></span>
-          {result.site}
+        <div className="ms-cmp-product-name">{result.product_name}</div>
+        <div className="ms-cmp-meta-line">
+          <span className="ms-cmp-pharmacy">
+            <LuStore size={11} />
+            {result.site || "PMBJP Jan Aushadhi"}
+          </span>
           {isBestPrice && (
             <span className="ms-cmp-tag ms-cmp-tag--price">
-              <LuTrendingDown size={13} /> Best price
+              <LuTrendingDown size={12} /> {pick("Lowest MRP", "सबसे कम मूल्य")}
             </span>
           )}
-          {isFastestDelivery && (
-            <span className="ms-cmp-tag ms-cmp-tag--delivery">
-              <LuTruck size={13} /> Fastest delivery
-            </span>
-          )}
+          {result.quantity && <span className="ms-cmp-quantity">• {result.quantity}</span>}
         </div>
-
-        {unavailable ? (
-          <div className="ms-cmp-unavailable">Medicine nahi mili is site par.</div>
-        ) : (
-          <>
-            <div className="ms-cmp-product-name">{result.product_name}</div>
-            {result.quantity && <div className="ms-cmp-quantity">{result.quantity}</div>}
-            {result.delivery_info && (
-              <div className="ms-cmp-delivery">
-                <LuTruck size={13} /> {result.delivery_info}
-              </div>
-            )}
-            {result.notes && <div className="ms-cmp-notes">{result.notes}</div>}
-          </>
-        )}
+        {result.notes && <div className="ms-cmp-notes">{result.notes}</div>}
       </div>
 
-      {!unavailable && (
-        <>
-          <div className="ms-cmp-price">
-            {result.price != null ? `₹${result.price}` : '—'}
-          </div>
+      <div className="ms-cmp-price">
+        {!unavailable && result.price != null
+          ? `₹${Number(result.price).toFixed(2)}`
+          : pick("Not notified", "अधिसूचित नहीं")}
+      </div>
 
-          <div className="ms-cmp-row-actions">
-            {result.product_url ? (
-              <a
-                href={result.product_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="ms-btn-primary ms-cmp-buy-link"
-              >
-                Buy on {result.site} <LuExternalLink size={14} />
-              </a>
-            ) : (
-              <a
-                href={`https://www.google.com/search?q=${encodeURIComponent(result.product_name + ' ' + result.site)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="ms-btn-secondary ms-cmp-buy-link"
-              >
-                Find on {result.site} <LuExternalLink size={14} />
-              </a>
-            )}
-          </div>
-        </>
-      )}
-    </div>
+      <div className="ms-cmp-row-actions">
+        <a
+          href={result.product_url || JANAUSHADHI_LOCATOR_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="ms-btn-secondary ms-cmp-buy-link"
+        >
+          {pick("Store Locator", "नजदीकी केंद्र")} <LuExternalLink size={13} />
+        </a>
+      </div>
+    </MotionDiv>
   );
-}
-
-// Full per-site breakdown for one medicine — shown inside a row's expanded
-// detail panel. UNCHANGED logic, just reused in a new place.
-function MedicineComparisonBlock({ entry }) {
-  const { results, best_price_site, fastest_delivery_site } = entry;
-  const noneAvailable = results.every((r) => !r.available);
-
-  return (
-    <div className="ms-cmp-medicine-block">
-      {noneAvailable ? (
-        <div className="ms-empty-state">
-          Yeh medicine kisi bhi checked pharmacy par nahi mili. Naam check karo ya kisi
-          alternate spelling/brand se try karo.
-        </div>
-      ) : (
-        <div className="ms-cmp-results">
-          {results.map((r, i) => (
-            <SiteResultCard
-              key={i}
-              result={r}
-              isBestPrice={best_price_site === r.site}
-              isFastestDelivery={fastest_delivery_site === r.site}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function getSiteResult(entry, siteName) {
-  return entry.results?.find((r) => r.site === siteName) || null;
-}
-
-function getPair(entry, siteA, siteB) {
-  const a = getSiteResult(entry, siteA);
-  const b = getSiteResult(entry, siteB);
-  if (!a || !b || !a.available || !b.available || a.price == null || b.price == null) {
-    return null;
-  }
-  const lowerSite = a.price <= b.price ? siteA : siteB;
-  return {
-    a, b,
-    lowerSite,
-    higherSite: lowerSite === siteA ? siteB : siteA,
-    lowerPrice: Math.min(a.price, b.price),
-    higherPrice: Math.max(a.price, b.price),
-    diff: Math.abs(a.price - b.price),
-  };
 }
 
 function BalanceScale({ phase, winnerSide, labelA, labelB }) {
-  const tilt = phase === 'settled' ? (winnerSide === 'A' ? -9 : winnerSide === 'B' ? 9 : 0) : 0;
+  const tilt =
+    phase === "settled" ? (winnerSide === "A" ? -9 : winnerSide === "B" ? 9 : 0) : 0;
 
   return (
     <svg viewBox="0 0 320 270" className={`ms-cmp-scale-svg ms-cmp-scale-svg--${phase}`}>
@@ -239,7 +136,14 @@ function BalanceScale({ phase, winnerSide, labelA, labelB }) {
         <rect x="153" y="112" width="14" height="138" rx="5" fill="url(#cmpBronzeV)" />
         <ellipse cx="160" cy="112" rx="9" ry="4" fill="#EAC886" opacity="0.8" />
 
-        <circle cx="160" cy="52" r="34" fill="url(#cmpClockFace)" stroke="url(#cmpBronzeH)" strokeWidth="6" />
+        <circle
+          cx="160"
+          cy="52"
+          r="34"
+          fill="url(#cmpClockFace)"
+          stroke="url(#cmpBronzeH)"
+          strokeWidth="6"
+        />
         {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => {
           const rad = (deg * Math.PI) / 180;
           const x1 = 160 + Math.sin(rad) * 27;
@@ -256,7 +160,7 @@ function BalanceScale({ phase, winnerSide, labelA, labelB }) {
 
         <g
           className={`ms-cmp-scale-beam ms-cmp-scale-beam--${phase}`}
-          style={phase === 'settled' ? { transform: `rotate(${tilt}deg)` } : undefined}
+          style={phase === "settled" ? { transform: `rotate(${tilt}deg)` } : undefined}
         >
           <path
             d="M 62 118 Q 110 96 160 108 Q 210 96 258 118 L 258 126 Q 210 106 160 118 Q 110 106 62 126 Z"
@@ -271,14 +175,23 @@ function BalanceScale({ phase, winnerSide, labelA, labelB }) {
           <ellipse cx="62" cy="168" rx="28" ry="4" fill="#F5E3B8" opacity="0.55" />
 
           <g className="ms-cmp-scale-storechip" transform="translate(62, 100)">
-            <rect x="-30" y="-13" width="60" height="22" rx="11" fill="#FBF6EE" stroke="#E8DDCC" />
-            <text x="0" y="2" textAnchor="middle" className="ms-cmp-scale-chip-text">{labelA}</text>
+            <rect x="-34" y="-13" width="68" height="22" rx="11" fill="#FBF6EE" stroke="#E8DDCC" />
+            <text x="0" y="2" textAnchor="middle" className="ms-cmp-scale-chip-text">
+              {labelA}
+            </text>
           </g>
 
-          {phase === 'settled' && winnerSide === 'A' && (
+          {phase === "settled" && winnerSide === "A" && (
             <g className="ms-cmp-scale-check ms-cmp-scale-check--left">
               <circle cx="86" cy="150" r="11" fill="#E8621C" />
-              <path d="M 81 150 L 84.5 153.5 L 91.5 145.5" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M 81 150 L 84.5 153.5 L 91.5 145.5"
+                fill="none"
+                stroke="#fff"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </g>
           )}
 
@@ -289,20 +202,29 @@ function BalanceScale({ phase, winnerSide, labelA, labelB }) {
           <ellipse cx="258" cy="168" rx="28" ry="4" fill="#F5E3B8" opacity="0.55" />
 
           <g className="ms-cmp-scale-storechip" transform="translate(258, 100)">
-            <rect x="-30" y="-13" width="60" height="22" rx="11" fill="#FBF6EE" stroke="#E8DDCC" />
-            <text x="0" y="2" textAnchor="middle" className="ms-cmp-scale-chip-text">{labelB}</text>
+            <rect x="-34" y="-13" width="68" height="22" rx="11" fill="#FBF6EE" stroke="#E8DDCC" />
+            <text x="0" y="2" textAnchor="middle" className="ms-cmp-scale-chip-text">
+              {labelB}
+            </text>
           </g>
 
-          {phase === 'settled' && winnerSide === 'B' && (
+          {phase === "settled" && winnerSide === "B" && (
             <g className="ms-cmp-scale-check ms-cmp-scale-check--right">
               <circle cx="282" cy="150" r="11" fill="#E8621C" />
-              <path d="M 277 150 L 280.5 153.5 L 287.5 145.5" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              <path
+                d="M 277 150 L 280.5 153.5 L 287.5 145.5"
+                fill="none"
+                stroke="#fff"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </g>
           )}
 
-          {phase === 'settled' && (
+          {phase === "settled" && (
             <ellipse
-              cx={winnerSide === 'A' ? 62 : 258}
+              cx={winnerSide === "A" ? 62 : 258}
               cy="185"
               rx="34"
               ry="14"
@@ -315,89 +237,122 @@ function BalanceScale({ phase, winnerSide, labelA, labelB }) {
   );
 }
 
-function ComparisonRow({ entry, siteA, siteB, expanded, onToggle }) {
-  const pair = getPair(entry, siteA, siteB);
+function ComparisonRow({ entry, expanded, onToggle, pick }) {
+  const results = entry.results || [];
+  const availablePrices = results
+    .filter((r) => r.available && r.price != null)
+    .map((r) => Number(r.price));
+  const lowestPrice = availablePrices.length > 0 ? Math.min(...availablePrices) : null;
+  const highestPrice = availablePrices.length > 0 ? Math.max(...availablePrices) : null;
 
   return (
-    <div className="ms-cmp-compact-card">
+    <MotionDiv
+      className="ms-cmp-compact-card"
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25 }}
+    >
       <button type="button" className="ms-cmp-compact-row" onClick={onToggle}>
         <div className="ms-cmp-compact-icon"><LuStore /></div>
 
         <div className="ms-cmp-compact-name-col">
           <div className="ms-cmp-compact-name">{entry.medicine_name}</div>
-          {pair && (
-            <div className="ms-cmp-compact-sites">{siteA} vs {siteB}</div>
-          )}
+          <div className="ms-cmp-compact-sites">
+            {results.length > 0
+              ? pick(`${results.length} PMBJP Jan Aushadhi options`, `${results.length} PMBJP जन औषधि विकल्प`)
+              : pick("No matching salt found", "कोई मिलान नहीं मिला")}
+          </div>
         </div>
 
-        {pair ? (
+        {lowestPrice != null ? (
           <>
             <div className="ms-cmp-compact-bars">
               <div className="ms-cmp-compact-bar-track">
                 <span
-                  className={`ms-cmp-compact-bar ${pair.a.price <= pair.b.price ? 'ms-cmp-compact-bar--low' : 'ms-cmp-compact-bar--high'}`}
-                  style={{ width: `${(pair.a.price / pair.higherPrice) * 100}%` }}
+                  className="ms-cmp-compact-bar ms-cmp-compact-bar--low"
+                  style={{
+                    width:
+                      highestPrice && highestPrice > 0
+                        ? `${Math.max(22, (lowestPrice / highestPrice) * 100)}%`
+                        : "65%",
+                  }}
                 />
-                <span className="ms-cmp-compact-bar-price">₹{pair.a.price}</span>
-              </div>
-              <div className="ms-cmp-compact-bar-track">
-                <span
-                  className={`ms-cmp-compact-bar ${pair.b.price <= pair.a.price ? 'ms-cmp-compact-bar--low' : 'ms-cmp-compact-bar--high'}`}
-                  style={{ width: `${(pair.b.price / pair.higherPrice) * 100}%` }}
-                />
-                <span className="ms-cmp-compact-bar-price">₹{pair.b.price}</span>
+                <span className="ms-cmp-compact-bar-price">
+                  {pick("Lowest", "न्यूनतम")} ₹{lowestPrice.toFixed(2)}
+                </span>
               </div>
             </div>
 
-            <div className="ms-cmp-compact-saved">
-              <span className="ms-cmp-compact-saved-amount">₹{pair.diff.toFixed(2)}</span>
-              <span className="ms-cmp-compact-saved-label">saved</span>
-            </div>
-
-            <div className="ms-cmp-compact-winner-pill">{pair.lowerSite}</div>
+            <div className="ms-cmp-compact-winner-pill">PMBJP Jan Aushadhi</div>
           </>
         ) : (
-          <div className="ms-cmp-compact-unavailable">Ek ya dono site par nahi mili</div>
+          <div className="ms-cmp-compact-unavailable">
+            {pick("No listed MRP match", "सूची में मूल्य उपलब्ध नहीं")}
+          </div>
         )}
 
-        <LuChevronDown className={`ms-cmp-compact-chevron ${expanded ? 'ms-cmp-compact-chevron--open' : ''}`} />
+        <LuChevronDown
+          className={`ms-cmp-compact-chevron ${expanded ? "ms-cmp-compact-chevron--open" : ""}`}
+        />
       </button>
 
-      {expanded && (
-        <div className="ms-cmp-compact-detail">
-          <MedicineComparisonBlock entry={entry} />
-        </div>
-      )}
-    </div>
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <MotionDiv
+            className="ms-cmp-compact-detail"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: "auto" }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+            style={{ overflow: "hidden" }}
+          >
+            <div className="ms-cmp-medicine-block">
+              {results.length === 0 ? (
+                <div className="ms-empty-state">
+                  {pick(
+                    "No PMBJP catalog match for this query. Try the generic salt name (e.g. 'Paracetamol').",
+                    "इस नाम से कोई जन औषधि मिलान नहीं मिला। ब्रांड की जगह जेनेरिक सॉल्ट लिखकर खोजें।"
+                  )}
+                </div>
+              ) : (
+                <div className="ms-cmp-results">
+                  {results.map((r, i) => (
+                    <SiteResultCard
+                      key={i}
+                      index={i}
+                      result={r}
+                      isBestPrice={r.available && r.price != null && Number(r.price) === lowestPrice}
+                      pick={pick}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          </MotionDiv>
+        )}
+      </AnimatePresence>
+    </MotionDiv>
   );
 }
 
 export default function Compare() {
-  // NOTE (D34): /medicine/compare intentionally has NO auth on the backend
-  // — the request body has no user_id field at all (just a medicines
-  // list), so there's nothing to attach a token's identity to and no
-  // per-user data being read/written here. `authFetch` isn't used on this
-  // page's one API call for that reason; every other page in the app that
-  // touches user-owned data uses authFetch instead of plain fetch().
-  const { userId, isLoggedIn } = useUser();
+  const { pick } = useLang();
 
-  const [medicineInput, setMedicineInput] = useState('');
+  const [medicineInput, setMedicineInput] = useState("");
   const [medicines, setMedicines] = useState([]);
   const [comparison, setComparison] = useState(null);
-  const [comparedAt, setComparedAt] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [expandedRows, setExpandedRows] = useState({});
 
-  const addMedicine = () => {
-    const trimmed = medicineInput.trim();
+  const addMedicine = (rawVal) => {
+    const trimmed = (rawVal ?? medicineInput).trim();
     if (!trimmed) return;
-    if (medicines.includes(trimmed)) {
-      setMedicineInput('');
-      return;
+    if (!medicines.includes(trimmed)) {
+      setMedicines([...medicines, trimmed]);
     }
-    setMedicines([...medicines, trimmed]);
-    setMedicineInput('');
+    if (rawVal === undefined) setMedicineInput("");
+    setError("");
   };
 
   const removeMedicine = (name) => {
@@ -405,42 +360,53 @@ export default function Compare() {
   };
 
   const handleInputKeyDown = (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === "Enter") {
       e.preventDefault();
       addMedicine();
     }
   };
 
   const handleSearch = async () => {
-    if (medicines.length === 0) {
-      setError('Kam se kam ek medicine add karo.');
+    const queryList =
+      medicines.length > 0
+        ? medicines
+        : medicineInput.trim()
+        ? [medicineInput.trim()]
+        : [];
+
+    if (queryList.length === 0) {
+      setError(pick("Add at least one medicine.", "कम से कम एक दवा जोड़ें।"));
       return;
     }
-    if (!isLoggedIn) {
-      setError('Pehle login karo.');
-      return;
+
+    if (medicines.length === 0 && medicineInput.trim()) {
+      setMedicines([medicineInput.trim()]);
+      setMedicineInput("");
     }
 
     setLoading(true);
-    setError('');
+    setError("");
     setComparison(null);
-    setExpandedRows({});
 
     try {
-      const res = await fetch(API_BASE + '/medicine/compare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ medicines, user_id: userId }),
+      const res = await fetch(API_BASE + "/medicine/compare", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ medicines: queryList }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(extractErrorMessage(data.detail, 'Comparison nahi ho saka.'));
+        setError(extractErrorMessage(data.detail, pick("Lookup failed.", "कीमत की जानकारी नहीं मिली।")));
       } else {
         setComparison(data);
-        setComparedAt(new Date());
+        const initExpand = {};
+        (data.medicines || []).forEach((_, idx) => {
+          initExpand[idx] = idx === 0;
+        });
+        setExpandedRows(initExpand);
       }
     } catch {
-      setError('Backend se connect nahi ho pa raha. Backend chalu hai?');
+      setError(pick("Unable to reach server.", "बैकएंड से कनेक्ट नहीं हो पा रहा।"));
     } finally {
       setLoading(false);
     }
@@ -451,100 +417,119 @@ export default function Compare() {
   };
 
   const entries = comparison?.medicines || [];
-  const allSiteNames = [...new Set(entries.flatMap((e) => (e.results || []).map((r) => r.site)))];
-  const siteA = allSiteNames[0] || '1mg';
-  const siteB = allSiteNames[1] || 'Apollo Pharmacy';
+  const allAvailableResults = entries.flatMap((e) =>
+    (e.results || []).filter((r) => r.available && r.price != null)
+  );
+  const lowestOverall =
+    allAvailableResults.length > 0
+      ? Math.min(...allAvailableResults.map((r) => Number(r.price)))
+      : null;
+  const totalVariants = entries.reduce((sum, e) => sum + (e.results || []).length, 0);
 
-  const pairs = entries
-    .map((entry) => ({ entry, pair: getPair(entry, siteA, siteB) }))
-    .filter((x) => x.pair);
-
-  const winCounts = {};
-  pairs.forEach(({ pair }) => {
-    winCounts[pair.lowerSite] = (winCounts[pair.lowerSite] || 0) + 1;
-  });
-  const overallWinnerSite = Object.entries(winCounts).sort((x, y) => y[1] - x[1])[0]?.[0] || null;
-  const overallWinCount = overallWinnerSite ? winCounts[overallWinnerSite] : 0;
-  const winPercent = pairs.length ? Math.round((overallWinCount / pairs.length) * 100) : 0;
-  const totalSavings = pairs.reduce((sum, { pair }) => sum + pair.diff, 0);
-  const totalSiteA = pairs.reduce((sum, { pair }) => sum + (pair.a?.price ?? 0), 0);
-  const totalSiteB = pairs.reduce((sum, { pair }) => sum + (pair.b?.price ?? 0), 0);
-
-  const hasSettledResult = !loading && pairs.length > 0;
-  const scalePhase = loading ? 'loading' : hasSettledResult ? 'settled' : 'idle';
-  const winnerSide = overallWinnerSite === siteA ? 'A' : overallWinnerSite === siteB ? 'B' : null;
+  const hasSettledResult = !loading && entries.length > 0;
+  const scalePhase = loading ? "loading" : hasSettledResult ? "settled" : "idle";
 
   return (
     <Layout>
       <div className="ms-compare-page">
-
         <div className="ms-page-header ms-cmp-hero">
           <div className="ms-cmp-hero-left">
             <div className="ms-page-badge ms-cmp-eyebrow">
-              <LuScale /> AI Powered Price Comparison
+              <LuScale /> {pick("PMBJP Jan Aushadhi Price Lookup", "PMBJP जन औषधि मूल्य तुलना")}
             </div>
             <h1 className="ms-page-title">
-              Same medicine,<br />
-              <span className="ms-accent ms-cmp-accent">the best price.</span>
+              {pick("Same medicine,", "वही सॉल्ट,")}
+              <br />
+              <span className="ms-accent ms-cmp-accent">
+                {pick("official generic price.", "जन औषधि का किफायती रेट।")}
+              </span>
             </h1>
             <p className="ms-page-desc">
-              We check trusted pharmacies for you — real prices, real delivery estimates.
-              We never add anything to a cart on your behalf; every "Buy" link takes you
-              straight to the pharmacy's own page so you're always in control.
+              {pick(
+                "Look up generic medicines across 2,445 official PMBJP Jan Aushadhi listings with pack sizes, dosage notes, and store locator links.",
+                "2,445 आधिकारिक PMBJP जन औषधि दवाओं में से सही जेनेरिक विकल्प, पैक साइज और स्टोर लोकेटर देखें।"
+              )}
             </p>
-
-            <div className="ms-cmp-trust-row">
-              <span className="ms-cmp-trust-badge"><LuSparkles /> Live Price Check</span>
-              <span className="ms-cmp-trust-badge ms-cmp-trust-badge--gold"><LuShieldCheck /> No Auto-Purchase</span>
-              <span className="ms-cmp-trust-badge ms-cmp-trust-badge--blue"><LuLock /> You Stay In Control</span>
-            </div>
           </div>
 
           <div className="ms-cmp-hero-scale">
-            <BalanceScale phase={scalePhase} winnerSide={winnerSide} labelA={siteA} labelB={siteB} />
+            <BalanceScale
+              phase={scalePhase}
+              winnerSide="B"
+              labelA={pick("2,445 Items", "2,445 दवाएं")}
+              labelB="Jan Aushadhi"
+            />
             <div className={`ms-cmp-winner-tag ms-cmp-winner-tag--${scalePhase}`}>
-              {scalePhase === 'loading' && 'Weighing prices...'}
-              {scalePhase === 'idle' && 'Add medicines to begin'}
-              {scalePhase === 'settled' && (
+              {scalePhase === "loading" && pick("Checking PMBJP list...", "सूची खोजी जा रही है...")}
+              {scalePhase === "idle" && pick("Add medicines below", "नीचे दवा जोड़ें")}
+              {scalePhase === "settled" && (
                 <>
-                  <span className="ms-cmp-winner-tag-label">Winner</span>
-                  <span className="ms-cmp-winner-tag-name">{overallWinnerSite}</span>
+                  <span className="ms-cmp-winner-tag-label">
+                    {pick("Catalog Match", "सूची परिणाम")}
+                  </span>
+                  <span className="ms-cmp-winner-tag-name">
+                    {totalVariants} {pick("Formulations", "विकल्प")}
+                  </span>
                 </>
               )}
             </div>
           </div>
 
-          <div className="ms-cmp-winner-card">
+          <MotionDiv
+            className={`ms-cmp-winner-card ${hasSettledResult ? "ms-cmp-winner-card--active" : ""}`}
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+          >
             {hasSettledResult ? (
               <>
                 <div className="ms-cmp-winner-card-head">
                   <div>
-                    <div className="ms-cmp-winner-card-label">Cheapest overall</div>
-                    <div className="ms-cmp-winner-card-name">{overallWinnerSite}</div>
+                    <div className="ms-cmp-winner-card-label">
+                      <span className="ms-cmp-live-dot" aria-hidden="true" />
+                      {pick("Lowest Listed MRP", "सबसे कम MRP")}
+                    </div>
+                    <div className="ms-cmp-winner-card-name">
+                      {lowestOverall != null ? `₹${lowestOverall.toFixed(2)}` : "—"}
+                    </div>
                   </div>
                   <div className="ms-cmp-winner-card-icon"><LuAward /></div>
                 </div>
-                <div className="ms-cmp-winner-card-sub">
-                  Won {overallWinCount} out of {pairs.length} medicines
-                </div>
                 <div className="ms-cmp-winner-bar-track">
-                  <div className="ms-cmp-winner-bar-fill" style={{ width: `${winPercent}%` }} />
+                  <MotionDiv
+                    className="ms-cmp-winner-bar-fill"
+                    initial={{ width: "0%" }}
+                    animate={{ width: "86%" }}
+                    transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+                  />
                 </div>
-                <div className="ms-cmp-winner-percent">{winPercent}%</div>
-
-                <div className="ms-cmp-winner-save-box">
-                  <div className="ms-cmp-winner-save-label">Total you save</div>
-                  <div className="ms-cmp-winner-save-amount">₹{totalSavings.toFixed(2)}</div>
-                  <div className="ms-cmp-winner-save-sub">by choosing the right pharmacy</div>
+                <div className="ms-cmp-winner-card-sub">
+                  {pick(
+                    `${totalVariants} PMBJP matches across ${entries.length} search${entries.length > 1 ? "es" : ""}`,
+                    `${entries.length} खोज में ${totalVariants} PMBJP विकल्प मिले`
+                  )}
                 </div>
+                <a
+                  href={JANAUSHADHI_LOCATOR_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ms-btn-primary ms-cmp-winner-cta"
+                >
+                  {pick("Find Nearest Store", "नजदीकी केंद्र देखें")} <LuExternalLink size={13} />
+                </a>
               </>
             ) : (
               <div className="ms-cmp-winner-card-placeholder">
-                <LuScale />
-                <p>Compare karne ke baad yahan cheapest pharmacy aur total savings dikhengi.</p>
+                <span className="ms-cmp-placeholder-orb" aria-hidden="true"><LuScale /></span>
+                <p>
+                  {pick(
+                    "Search medicines below to weigh Jan Aushadhi generic pricing.",
+                    "जन औषधि कीमतें देखने के लिए नीचे दवा जोड़कर खोजें।"
+                  )}
+                </p>
               </div>
             )}
-          </div>
+          </MotionDiv>
         </div>
 
         <div className="ms-section">
@@ -552,8 +537,12 @@ export default function Compare() {
             <div className="ms-cmp-search-head">
               <div className="ms-cmp-search-icon"><LuSearch /></div>
               <div>
-                <div className="ms-cmp-search-title">Add medicines to compare</div>
-                <div className="ms-cmp-search-sub">Ek ya zyada daal sakte ho, phir sab ek saath compare hongi</div>
+                <div className="ms-cmp-search-title">
+                  {pick("Add medicines to compare", "तुलना के लिए दवाएं जोड़ें")}
+                </div>
+                <div className="ms-cmp-search-sub">
+                  {pick("Enter generic or salt name (e.g. Paracetamol 650mg)", "दवा या सॉल्ट का नाम लिखें (जैसे Paracetamol 650mg)")}
+                </div>
               </div>
               <LuSparkles className="ms-cmp-search-sparkle" />
             </div>
@@ -562,7 +551,10 @@ export default function Compare() {
               <LuSearch className="ms-icon" />
               <input
                 type="text"
-                placeholder="Medicine ka naam daalo, e.g. Paracetamol 650mg"
+                placeholder={pick(
+                  "Enter medicine name, e.g. Paracetamol 650mg",
+                  "दवा का नाम लिखें, जैसे Paracetamol 650mg"
+                )}
                 value={medicineInput}
                 onChange={(e) => setMedicineInput(e.target.value)}
                 onKeyDown={handleInputKeyDown}
@@ -570,11 +562,28 @@ export default function Compare() {
               <button
                 type="button"
                 className="ms-btn-secondary ms-cmp-add-btn"
-                onClick={addMedicine}
+                onClick={() => addMedicine()}
                 disabled={!medicineInput.trim()}
               >
-                <LuPlus size={14} /> Add
+                <LuPlus size={14} /> {pick("Add", "जोड़ें")}
               </button>
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", alignItems: "center" }}>
+              <span style={{ fontSize: "0.78rem", color: "var(--ms-text-secondary)", fontWeight: 600 }}>
+                {pick("Quick add:", "जल्दी जोड़ें:")}
+              </span>
+              {QUICK_MEDICINES.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  className="ms-cmp-chip"
+                  style={{ cursor: "pointer", padding: "0.28rem 0.7rem" }}
+                  onClick={() => addMedicine(q)}
+                >
+                  + {q}
+                </button>
+              ))}
             </div>
 
             {medicines.length > 0 && (
@@ -595,35 +604,33 @@ export default function Compare() {
               </div>
             )}
 
-            {!isLoggedIn && (
-              <p className="ms-cmp-warn">
-                ⚠️ Pehle <a href="/auth">login karo</a> — price comparison ke liye zaruri hai.
-              </p>
-            )}
-
             {error && <p className="ms-cmp-error">{error}</p>}
 
             <button
               type="button"
               className="ms-btn-primary ms-cmp-search-btn"
               onClick={handleSearch}
-              disabled={medicines.length === 0 || loading || !isLoggedIn}
+              disabled={(medicines.length === 0 && !medicineInput.trim()) || loading}
             >
               {loading ? (
-                <><LuLoader className="ms-cmp-spin" /> Sites check ho rahi hain...</>
+                <>
+                  <LuLoader className="ms-cmp-spin" /> {pick("Looking up...", "खोज जारी...")}
+                </>
               ) : (
-                <><LuSearch size={16} /> Compare prices <LuChevronRight size={15} /></>
+                <>
+                  <LuSearch size={16} /> {pick("Compare prices", "कीमत देखें")} <LuChevronRight size={15} />
+                </>
               )}
             </button>
-
-            {loading && <LoadingProgress />}
           </div>
 
           {!comparison && !loading && (
             <div className="ms-empty-state ms-cmp-empty">
               <LuScale className="ms-cmp-empty-icon" />
-              Medicine add karo aur compare prices dabao — hum {siteA} aur {siteB}
-              dono check karenge.
+              {pick(
+                "Add medicines above to view PMBJP Jan Aushadhi formulations and MRP details.",
+                "जन औषधि विकल्प व आधिकारिक मूल्य देखने के लिए ऊपर दवाएं जोड़ें।"
+              )}
             </div>
           )}
 
@@ -631,18 +638,13 @@ export default function Compare() {
             <>
               <div className="ms-cmp-meta-row">
                 <div className="ms-cmp-meta-left">
-                  <strong>{entries.length}</strong> Medicines
-                  {comparedAt && (
-                    <>
-                      <span className="ms-cmp-meta-dot">·</span>
-                      Live prices from {comparedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      <span className="ms-cmp-live-badge"><span className="ms-cmp-live-dot" /> Live</span>
-                    </>
-                  )}
+                  <strong>{entries.length}</strong> {pick("Searched", "खोज")} ·{" "}
+                  <strong>{totalVariants}</strong> {pick("Matches", "विकल्प")}
                 </div>
                 <div className="ms-cmp-legend">
-                  <span><span className="ms-cmp-legend-dot ms-cmp-legend-dot--low" /> Lower price</span>
-                  <span><span className="ms-cmp-legend-dot ms-cmp-legend-dot--high" /> Higher price</span>
+                  <span>
+                    <LuTag size={12} /> {pick("PMBJP Official List", "PMBJP आधिकारिक सूची")}
+                  </span>
                 </div>
               </div>
 
@@ -651,69 +653,14 @@ export default function Compare() {
                   <ComparisonRow
                     key={i}
                     entry={entry}
-                    siteA={siteA}
-                    siteB={siteB}
                     expanded={!!expandedRows[i]}
                     onToggle={() => toggleRow(i)}
+                    pick={pick}
                   />
                 ))}
               </div>
-
-              {pairs.length > 0 && (
-                <div className="ms-cmp-stats-row">
-                  <div className="ms-cmp-stat-card">
-                    <div className="ms-cmp-stat-icon"><LuTag /></div>
-                    <div>
-                      <div className="ms-cmp-stat-label">Total ({siteA})</div>
-                      <div className="ms-cmp-stat-value">₹{totalSiteA.toFixed(2)}</div>
-                    </div>
-                  </div>
-                  <div className="ms-cmp-stat-card">
-                    <div className="ms-cmp-stat-icon"><LuTag /></div>
-                    <div>
-                      <div className="ms-cmp-stat-label">Total ({siteB})</div>
-                      <div className="ms-cmp-stat-value">₹{totalSiteB.toFixed(2)}</div>
-                    </div>
-                  </div>
-                  <div className="ms-cmp-stat-card ms-cmp-stat-card--accent">
-                    <div className="ms-cmp-stat-icon"><LuPiggyBank /></div>
-                    <div>
-                      <div className="ms-cmp-stat-label">Total Savings</div>
-                      <div className="ms-cmp-stat-value">₹{totalSavings.toFixed(2)}</div>
-                    </div>
-                  </div>
-                </div>
-              )}
             </>
           )}
-
-          <div className="ms-cmp-footer-strip">
-            <div className="ms-cmp-footer-feature">
-              <div className="ms-cmp-footer-icon ms-cmp-footer-icon--green"><LuTrendingDown /></div>
-              <div>
-                <div className="ms-cmp-footer-feature-title">Real-Time Prices</div>
-                <div className="ms-cmp-footer-feature-sub">Live scraped from actual pharmacy pages</div>
-              </div>
-            </div>
-            <div className="ms-cmp-footer-feature">
-              <div className="ms-cmp-footer-icon ms-cmp-footer-icon--gold"><LuTruck /></div>
-              <div>
-                <div className="ms-cmp-footer-feature-title">Delivery Estimates</div>
-                <div className="ms-cmp-footer-feature-sub">Know when your medicine will arrive</div>
-              </div>
-            </div>
-            <div className="ms-cmp-footer-feature">
-              <div className="ms-cmp-footer-icon ms-cmp-footer-icon--blue"><LuShieldCheck /></div>
-              <div>
-                <div className="ms-cmp-footer-feature-title">No Auto-Purchase</div>
-                <div className="ms-cmp-footer-feature-sub">We never add to cart on your behalf</div>
-              </div>
-            </div>
-            <div className="ms-cmp-privacy-card">
-              <LuLock />
-              <span>Every "Buy" link takes you straight to the pharmacy — you're always in control</span>
-            </div>
-          </div>
         </div>
       </div>
     </Layout>

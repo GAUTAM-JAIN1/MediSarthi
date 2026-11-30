@@ -1,3 +1,11 @@
+.env
+*.env
+.env.*
+!.env.example
+!*/.env.example
+credentials.json
+token_*.json
+
 frontend/frontend/node_modules/
 frontend/frontend/dist/
 frontend/frontend/dump.txt

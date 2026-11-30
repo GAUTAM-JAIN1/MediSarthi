@@ -1,15 +1,8 @@
 import { API_BASE } from "../config";
-// ============================================================================
-// NEW FILE: frontend/frontend/src/pages/DoctorVisitView.jsx
-// Modeled directly on EmergencyView.jsx (same "public, no Layout, no auth"
-// pattern) — but renders the Doctor Visit QR snapshot instead of the
-// permanent Emergency profile. Uses the same extractErrorMessage() helper
-// since the backend's `detail` field has the same string-or-array shape
-// everywhere in this app.
-// ============================================================================
-
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
+import { LanguageToggle } from "../components/Layout";
+import { useLang } from "../context/LanguageContext";
 import "./DoctorVisitView.css";
 
 const extractErrorMessage = (detail, fallback) => {
@@ -26,6 +19,7 @@ const extractErrorMessage = (detail, fallback) => {
 
 export default function DoctorVisitView() {
   const { token } = useParams();
+  const { pick } = useLang();
 
   const [snapshot, setSnapshot] = useState(null);
   const [generatedAt, setGeneratedAt] = useState(null);
@@ -36,6 +30,7 @@ export default function DoctorVisitView() {
   useEffect(() => {
     if (!token) return;
     fetchSnapshot();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   const fetchSnapshot = async () => {
@@ -45,14 +40,19 @@ export default function DoctorVisitView() {
       const res = await fetch(API_BASE + `/health/doctor-qr/${token}`);
       const data = await res.json();
       if (!res.ok) {
-        setError(extractErrorMessage(data.detail, "Ye QR invalid hai ya expire ho gaya hai."));
+        setError(
+          extractErrorMessage(
+            data.detail,
+            pick("This QR code is invalid or expired.", "यह QR कोड अमान्य है या समाप्त हो गया है।")
+          )
+        );
       } else {
         setSnapshot(data.snapshot || {});
         setGeneratedAt(data.generated_at);
         setExpiresAt(data.expires_at);
       }
     } catch {
-      setError("Backend se connect nahi ho pa raha.");
+      setError(pick("Unable to reach server.", "बैकएंड से कनेक्ट नहीं हो पा रहा।"));
     } finally {
       setLoading(false);
     }
@@ -62,8 +62,11 @@ export default function DoctorVisitView() {
     if (!iso) return "";
     const d = new Date(iso);
     return d.toLocaleString("en-IN", {
-      day: "numeric", month: "short", year: "numeric",
-      hour: "2-digit", minute: "2-digit",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
     });
   };
 
@@ -75,17 +78,25 @@ export default function DoctorVisitView() {
   return (
     <div className="ms-dv-page">
       <div className="ms-dv-card">
-        <div className="ms-dv-header">
-          <span className="ms-dv-badge">DOCTOR VISIT SUMMARY</span>
-          {expiresAt && (
-            <span className="ms-dv-expiry">Valid until {formatDateTime(expiresAt)}</span>
-          )}
+        <div
+          className="ms-dv-header"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.75rem" }}
+        >
+          <span className="ms-dv-badge">{pick("DOCTOR VISIT SUMMARY", "डॉक्टर विज़िट सारांश")}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            {expiresAt && (
+              <span className="ms-dv-expiry">
+                {pick("Valid until", "मान्य")} {formatDateTime(expiresAt)}
+              </span>
+            )}
+            <LanguageToggle compact />
+          </div>
         </div>
 
         {loading && (
           <div className="ms-dv-loading">
             <div className="ms-dv-spinner" />
-            <p>Summary load ho raha hai...</p>
+            <p>{pick("Loading clinical summary...", "सारांश लोड हो रहा है...")}</p>
           </div>
         )}
 
@@ -97,11 +108,10 @@ export default function DoctorVisitView() {
 
         {!loading && !error && snapshot && (
           <div className="ms-dv-body">
-            {/* ── Clinical summary block ── */}
             <section className="ms-dv-section ms-dv-summary-section">
-              <span className="ms-dv-label">Clinical Summary</span>
+              <span className="ms-dv-label">{pick("Clinical Summary", "क्लिनिकल सारांश")}</span>
               <p className="ms-dv-summary-text">
-                {clinicalSummary.clinical_summary || "No summary available."}
+                {clinicalSummary.clinical_summary || pick("No summary available.", "कोई सारांश उपलब्ध नहीं है।")}
               </p>
 
               {clinicalSummary.key_flags && clinicalSummary.key_flags.length > 0 && (
@@ -117,11 +127,12 @@ export default function DoctorVisitView() {
               )}
             </section>
 
-            {/* ── Lab history ── */}
             <section className="ms-dv-section">
-              <span className="ms-dv-label">Saved Lab Reports ({labReports.length})</span>
+              <span className="ms-dv-label">
+                {pick(`Saved Lab Reports (${labReports.length})`, `सेव लैब रिपोर्ट्स (${labReports.length})`)}
+              </span>
               {labReports.length === 0 ? (
-                <p className="ms-dv-empty-line">No saved lab reports.</p>
+                <p className="ms-dv-empty-line">{pick("No saved lab reports.", "कोई सेव लैब रिपोर्ट नहीं है।")}</p>
               ) : (
                 <div className="ms-dv-list">
                   {labReports.map((r, i) => (
@@ -148,11 +159,14 @@ export default function DoctorVisitView() {
               )}
             </section>
 
-            {/* ── Trends ── */}
             <section className="ms-dv-section">
-              <span className="ms-dv-label">Trends ({trends.length})</span>
+              <span className="ms-dv-label">
+                {pick(`Trends (${trends.length})`, `टेस्ट ट्रेंड्स (${trends.length})`)}
+              </span>
               {trends.length === 0 ? (
-                <p className="ms-dv-empty-line">No test has 2+ saved data points yet.</p>
+                <p className="ms-dv-empty-line">
+                  {pick("No test has 2+ saved data points yet.", "अभी किसी टेस्ट के 2+ रिकॉर्ड नहीं हैं।")}
+                </p>
               ) : (
                 <div className="ms-dv-list">
                   {trends.map((tr, i) => (
@@ -181,11 +195,14 @@ export default function DoctorVisitView() {
               )}
             </section>
 
-            {/* ── Prescriptions ── */}
             <section className="ms-dv-section">
-              <span className="ms-dv-label">Saved Prescriptions ({prescriptions.length})</span>
+              <span className="ms-dv-label">
+                {pick(`Saved Prescriptions (${prescriptions.length})`, `सेव पर्चे (${prescriptions.length})`)}
+              </span>
               {prescriptions.length === 0 ? (
-                <p className="ms-dv-empty-line">No saved prescriptions.</p>
+                <p className="ms-dv-empty-line">
+                  {pick("No saved prescriptions.", "कोई सेव पर्चा नहीं है।")}
+                </p>
               ) : (
                 <div className="ms-dv-list">
                   {prescriptions.map((rx, i) => (
@@ -205,11 +222,16 @@ export default function DoctorVisitView() {
 
             <p className="ms-dv-disclaimer">
               {clinicalSummary.disclaimer ||
-                "This summary is generated from the patient's own saved app data and does not replace your own clinical judgment."}
+                pick(
+                  "This summary is generated from the patient's own saved app data and does not replace clinical judgment.",
+                  "यह सारांश मरीज़ के सेव किए गए डेटा से बना है — यह डॉक्टर के निर्णय का विकल्प नहीं है।"
+                )}
             </p>
 
             {generatedAt && (
-              <p className="ms-dv-generated-note">Generated {formatDateTime(generatedAt)}</p>
+              <p className="ms-dv-generated-note">
+                {pick("Generated", "तैयार समय")} {formatDateTime(generatedAt)}
+              </p>
             )}
           </div>
         )}
