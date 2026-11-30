@@ -31,6 +31,10 @@ class CallRequest(BaseModel):
     reason: str = ""
 
 
+class CallRespondRequest(BaseModel):
+    decision: str
+
+
 class LocationRequest(BaseModel):
     user_id: str
     city: Optional[str] = None

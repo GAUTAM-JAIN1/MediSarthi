@@ -3,8 +3,8 @@ from fastapi import APIRouter, HTTPException, BackgroundTasks, Depends
 from agents.config import live_calls_enabled
 from agents.jwt_utils import get_current_user_id
 from agents.errors import _server_error
-from agents.schemas import CallRequest
-from agents.Calling import start_call, get_call_status
+from agents.schemas import CallRequest, CallRespondRequest
+from agents.Calling import start_call, get_call_status, submit_user_decision
 
 router = APIRouter()
 
@@ -36,6 +36,7 @@ def schedule_call(
                 request.availability,
                 request.patient_name,
                 request.reason,
+                current_user_id,
             ),
             daemon=True,
         )
@@ -44,6 +45,29 @@ def schedule_call(
             "status": "initiated",
             "message": f"AI agent {request.number} pe call kar raha hai - yeh 30-60 seconds mein connect hoga.",
         }
+    except Exception as e:
+        raise _server_error(e)
+
+
+@router.post("/call/respond")
+def respond_to_call_prompt(
+    request: CallRespondRequest,
+    current_user_id: str = Depends(get_current_user_id),
+):
+    """Receive live human-in-the-loop confirmation while AI holds the clinic call."""
+    if not live_calls_enabled():
+        raise HTTPException(status_code=403, detail="Live calling is disabled in this environment.")
+
+    decision = (request.decision or "").strip()
+    if not decision:
+        raise HTTPException(status_code=400, detail="Decision/reply khaali nahi ho sakta.")
+
+    try:
+        return submit_user_decision(decision, user_id=current_user_id)
+    except PermissionError as err:
+        raise HTTPException(status_code=403, detail=str(err))
+    except ValueError as err:
+        raise HTTPException(status_code=409, detail=str(err))
     except Exception as e:
         raise _server_error(e)
 
@@ -58,6 +82,9 @@ def call_status():
             "summary": None,
             "transcript": [],
             "error": None,
+            "pending_question": None,
+            "pending_options": [],
+            "pending_deadline": None,
         }
     try:
         return get_call_status()

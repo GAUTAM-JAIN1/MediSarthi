@@ -1,8 +1,8 @@
-﻿from crewai import Agent, Crew, Process, Task
+from crewai import Agent, Crew, Process, Task
 from crewai.project import CrewBase, agent, crew, task
 from typing import Type, Optional, List
-from crewai import LLM
 from pydantic import BaseModel, Field
+from agents.groq_llm import build_groq_llm
 from agents.auth import get_user_knowledge_profile
 from agents.health_records import get_emergency_profile
 import os
@@ -273,7 +273,7 @@ class SpeechCrew:
             verbose=True,
             max_iter=1,
             memory=True,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.2, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.2, api_key=GROQ_API_KEY),
         )
 
     @agent
@@ -283,7 +283,7 @@ class SpeechCrew:
             verbose=True,
             max_iter=1,
             memory=False,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.2, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.2, api_key=GROQ_API_KEY),
             tools=[GoogleCalendarTool()]
         )
 
@@ -294,7 +294,7 @@ class SpeechCrew:
             verbose=True,
             max_iter=1,
             memory=False,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.2, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.2, api_key=GROQ_API_KEY),
         )
 
     @task
@@ -351,7 +351,7 @@ class FileCrew:
             config=self.agents_config["Medical_Data_Extractor"],
             verbose=True,
             max_rpm=3,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.1, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.1, api_key=GROQ_API_KEY),
         )
 
     @agent
@@ -362,7 +362,7 @@ class FileCrew:
             max_iter=1,
             memory=False,
             max_rpm=3,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.2, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.2, api_key=GROQ_API_KEY),
             tools=[GoogleCalendarTool()]
         )
 
@@ -373,7 +373,7 @@ class FileCrew:
             verbose=True,
             max_iter=1,
             memory=False,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.2, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.2, api_key=GROQ_API_KEY),
         )
 
     @task
@@ -432,7 +432,7 @@ class Nearbyhospitals():
         return Agent(
             config=self.agents_config['hospital_finder'],
             tools=[MyCustomTool()],
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.2, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.2, api_key=GROQ_API_KEY),
             verbose=True
         )
 
@@ -440,7 +440,7 @@ class Nearbyhospitals():
     def hospital_reporter(self) -> Agent:
         return Agent(
             config=self.agents_config['hospital_reporter'],
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.2, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.2, api_key=GROQ_API_KEY),
             verbose=True
         )
 
@@ -482,7 +482,7 @@ class general_que():
     def home_health_assistant(self) -> Agent:
         return Agent(
             config=self.agents_config['home_health_assistant'],
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.2, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.2, api_key=GROQ_API_KEY),
             verbose=True
         )
 
@@ -524,7 +524,7 @@ class LabReportCrew:
             verbose=True,
             max_iter=2,
             memory=False,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.1, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.1, api_key=GROQ_API_KEY),
         )
 
     @task
@@ -574,7 +574,7 @@ class MedicineInteractionCrew:
             verbose=True,
             max_iter=2,
             memory=False,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.1, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.1, api_key=GROQ_API_KEY),
         )
 
     @task
@@ -624,7 +624,7 @@ class SymptomTriageCrew:
             verbose=True,
             max_iter=1,
             memory=False,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.1, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.1, api_key=GROQ_API_KEY),
         )
 
     @task
@@ -697,7 +697,7 @@ class MedicineEffectivenessCrew:
             verbose=True,
             max_iter=2,
             memory=False,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.1, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.1, api_key=GROQ_API_KEY),
         )
 
     @task
@@ -762,7 +762,7 @@ class ClinicalSummaryCrew:
             verbose=True,
             max_iter=2,
             memory=False,
-            llm=LLM(model="groq/openai/gpt-oss-120b", temperature=0.1, api_key=GROQ_API_KEY),
+            llm=build_groq_llm(temperature=0.1, api_key=GROQ_API_KEY),
         )
 
     @task
